@@ -1,0 +1,1743 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+<meta charset="utf-8">
+<title>Ma Cave à Vin</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#121212">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ma Cave">
+<meta name="format-detection" content="telephone=no">
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script>
+  try{ tailwind.config = {darkMode:'class', theme:{extend:{colors:{wine:'#9b1b30', surface:'#1c1c1e', surface2:'#2a2a2d', line:'#3a3a3d'}}}}; }catch(e){}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" onerror="window.__sbFail=1"></script>
+<style>
+  *{-webkit-tap-highlight-color:transparent;box-sizing:border-box}
+  html,body{margin:0;background:#121212;color:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overscroll-behavior:none}
+  body{min-height:100vh;min-height:100dvh;padding-top:env(safe-area-inset-top)}
+  [hidden]{display:none!important}
+  .pb-safe{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+  .spinner{width:44px;height:44px;border-radius:50%;border:4px solid #3a3a3d;border-top-color:#9b1b30;animation:spin .8s linear infinite;margin:0 auto}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:56px;padding:0 18px;border-radius:18px;font-weight:700;font-size:16px;border:0;color:#fff;cursor:pointer;transition:transform .08s}
+  .btn:active{transform:scale(.96)} .btn:disabled{opacity:.5}
+  .btn-wine{background:#9b1b30} .btn-dark{background:#2a2a2d;border:1px solid #3a3a3d}
+  .field{width:100%;min-height:56px;padding:0 16px;border-radius:16px;background:#2a2a2d;border:1px solid #3a3a3d;color:#fff;font-size:17px;outline:none}
+  .field:focus{border-color:#9b1b30}
+  textarea.field{padding:14px 16px;min-height:90px}
+  .lbl{display:block;margin:14px 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#a1a1aa}
+  .chip{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;min-height:42px;padding:0 16px;border-radius:999px;border:1px solid #3a3a3d;background:#1c1c1e;color:#d4d4d8;font-weight:600;font-size:14px}
+  .chip-on{background:#9b1b30;border-color:#9b1b30;color:#fff}
+  .scroll-x{overflow-x:auto;scrollbar-width:none}.scroll-x::-webkit-scrollbar{display:none}
+  .ibtn{width:44px;height:44px;border-radius:14px;background:#2a2a2d;border:1px solid #3a3a3d;display:grid;place-items:center;color:#d4d4d8}
+  .ibtn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .step{width:48px;height:48px;border-radius:14px;border:0;background:#3a3a3d;color:#fff;font-size:26px;font-weight:700;line-height:1}
+  .step:disabled{opacity:.35}
+  .ovl{position:fixed;inset:0;background:rgba(0,0,0,.62);display:none;align-items:flex-end;justify-content:center;z-index:50}
+  .ovl.open{display:flex}
+  .sheet{width:100%;max-width:640px;max-height:92vh;max-height:92dvh;overflow-y:auto;background:#1c1c1e;border:1px solid #3a3a3d;border-radius:28px 28px 0 0;padding:20px;animation:up .22s ease-out}
+  @keyframes up{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}
+  #toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:90;background:#2a2a2d;border:1px solid #3a3a3d;border-radius:16px;padding:12px 18px;font-size:15px;max-width:90%;text-align:center;display:none}
+  #scanOverlay{position:fixed;inset:0;z-index:80;background:#000;display:none;flex-direction:column}
+  #scanOverlay.open{display:flex}
+  #scanOverlay>div:first-child{position:relative;flex:1;min-height:0;overflow:hidden;background:#000}
+  #scanOverlay>div:last-child{background:#1c1c1e;padding:12px 16px calc(14px + env(safe-area-inset-bottom))}
+  #scanOverlay video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  #scanOverlay .scan-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+  #scanOverlay .scan-zoom{display:flex;align-items:center;gap:12px}
+  #scanOverlay .scan-zoom input{flex:1}
+  .bar{height:12px;border-radius:999px;background:#2a2a2d;overflow:hidden}.bar>i{display:block;height:100%;border-radius:999px}
+</style>
+</head>
+<body>
+
+<!-- Chargement -->
+<div id="vLoading" class="fixed inset-0 grid place-items-center p-6 text-center">
+  <div><div class="spinner"></div><p class="mt-5 text-zinc-400" id="loadMsg">Chargement…</p></div>
+</div>
+
+<!-- Problème réseau / session -->
+<div id="vProblem" class="fixed inset-0 grid place-items-center p-6 text-center" hidden>
+  <div class="max-w-sm w-full">
+    <div class="text-5xl">📡</div>
+    <h1 class="text-2xl font-bold mt-3">Session expirée ou problème réseau</h1>
+    <p class="text-zinc-400 mt-2 leading-snug" id="probMsg"></p>
+    <div class="grid gap-3 mt-6">
+      <button type="button" class="btn btn-wine" id="probRetry">Réessayer</button>
+      <button type="button" class="btn btn-dark" id="probOffline" hidden>Consulter ma cave hors-ligne</button>
+      <button type="button" class="btn btn-dark" id="probLogin">Se reconnecter</button>
+    </div>
+  </div>
+</div>
+
+<!-- Connexion -->
+<div id="vAuth" class="min-h-screen grid place-items-center p-5" hidden>
+  <div class="w-full max-w-sm">
+    <div class="text-center text-6xl">🍷</div>
+    <h1 class="text-3xl font-bold text-center mt-2">Ma Cave à Vin</h1>
+    <p class="text-center text-zinc-400 mt-1">Connectez-vous pour retrouver votre cave partout.</p>
+    <form id="authForm" class="mt-6" autocomplete="on">
+      <label class="lbl" for="authEmail">E-mail</label>
+      <input id="authEmail" class="field" type="email" inputmode="email" autocomplete="email" required>
+      <label class="lbl" for="authPass">Mot de passe</label>
+      <input id="authPass" class="field" type="password" autocomplete="current-password" minlength="6" required>
+      <p class="text-sm mt-3 min-h-[20px] text-amber-400" id="authMsg"></p>
+      <div class="grid gap-3 mt-3">
+        <button type="submit" class="btn btn-wine" id="authLogin">Se connecter</button>
+        <button type="button" class="btn btn-dark" id="authSignup">Créer un compte</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Application -->
+<div id="vApp" class="max-w-xl mx-auto pb-40" hidden>
+  <div class="sticky top-0 z-20 bg-[#121212]/95 backdrop-blur px-4 pt-3 pb-3 border-b border-line">
+    <div class="flex items-center justify-between gap-3">
+      <h1 class="text-[24px] font-bold">🍷 Ma Cave à Vin</h1>
+      <button type="button" class="ibtn" id="accBtn" aria-label="Mon compte"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></button>
+    </div>
+    <div id="offBanner" class="mt-2 text-xs rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 px-3 py-1.5" hidden></div>
+    <div class="grid grid-cols-2 gap-3 mt-3">
+      <div class="rounded-2xl bg-surface border border-line p-3"><span class="text-xs uppercase tracking-wider text-zinc-400">Bouteilles</span><b class="block text-[26px] mt-1 tabular-nums" id="totalBottles">0</b></div>
+      <div class="rounded-2xl bg-surface border border-line p-3"><span class="text-xs uppercase tracking-wider text-zinc-400">Valeur</span><b class="block text-[26px] mt-1 tabular-nums text-wine" id="totalValue">0 €</b><span class="block text-[13px] mt-1 text-zinc-400 leading-tight" id="totalEst"></span></div>
+    </div>
+    <div class="grid grid-cols-2 gap-3 mt-3">
+      <button type="button" class="btn btn-dark" id="statsBtn">📊 Statistiques</button>
+      <button type="button" class="btn btn-dark" id="sommBtn">🍽️ Sommelier IA</button>
+    </div>
+    <input id="q" class="field mt-3" type="search" placeholder="Rechercher un vin…" autocomplete="off">
+    <div class="scroll-x flex gap-2 mt-3" id="sortBar">
+      <button type="button" class="chip" data-sort="floor">Étage <span class="arr"></span></button>
+      <button type="button" class="chip" data-sort="name">Nom <span class="arr"></span></button>
+      <button type="button" class="chip" data-sort="price">Prix <span class="arr"></span></button>
+      <button type="button" class="chip" data-sort="vintage">Millésime <span class="arr"></span></button>
+      <button type="button" class="chip" data-sort="qty">Quantité <span class="arr"></span></button>
+    </div>
+  </div>
+  <div id="list" class="px-4 pt-4 grid gap-3.5"></div>
+  <div class="fixed left-0 right-0 bottom-0 z-30 px-4 pt-3 bg-gradient-to-t from-[#121212] via-[#121212]/95 to-transparent" style="padding-bottom:calc(14px + env(safe-area-inset-bottom))">
+    <div class="max-w-xl mx-auto grid grid-cols-[1fr_1.4fr] gap-3">
+      <button type="button" class="btn btn-dark" id="scanBtn">▮▯▮ Scanner</button>
+      <button type="button" class="btn btn-wine" id="addBtn">＋ Ajouter</button>
+    </div>
+  </div>
+</div>
+
+<!-- Fiche d'ajout / édition -->
+<div class="ovl" id="sheetOverlay">
+  <form class="sheet pb-safe" id="bottleForm" autocomplete="off">
+    <h2 class="text-[22px] font-bold" id="sheetTitle">Nouvelle bouteille</h2>
+    <label class="lbl" for="fName">Nom du vin</label>
+    <input id="fName" class="field" type="text" placeholder="Ex : Château Margaux" maxlength="120">
+    <div class="grid grid-cols-2 gap-3">
+      <div><label class="lbl" for="fVintage">Millésime</label><input id="fVintage" class="field" type="number" inputmode="numeric" placeholder="2015" min="1800" max="2100"></div>
+      <div><label class="lbl" for="fPrice">Prix (€)</label><input id="fPrice" class="field" type="number" inputmode="decimal" placeholder="25" min="0" step="0.01"></div>
+    </div>
+    <div class="grid grid-cols-2 gap-3">
+      <div>
+        <label class="lbl">Quantité</label>
+        <div class="flex items-center gap-2"><button type="button" class="step" id="qtyMinus" aria-label="Moins">−</button><input id="fQty" class="field text-center font-bold" type="number" inputmode="numeric" min="0" value="1"><button type="button" class="step bg-wine" id="qtyPlus" aria-label="Plus">+</button></div>
+      </div>
+      <div><label class="lbl" for="fFloor">Étage</label><select id="fFloor" class="field"></select></div>
+    </div>
+    <label class="lbl" for="fCode">Code-barres / QR</label>
+    <div class="flex gap-2">
+      <input id="fCode" class="field flex-1 min-w-0" type="text" inputmode="numeric" placeholder="Scannez ou saisissez" maxlength="64">
+      <button type="button" class="ibtn !w-14 !h-14" id="fCodeScan" aria-label="Scanner"><svg viewBox="0 0 24 24"><path d="M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2"/><path d="M8 8v8M12 8v8M16 8v8"/></svg></button>
+    </div>
+    <button type="button" class="btn btn-dark w-full mt-3" id="lookupBtn">🔎 Rechercher les infos (bases ouvertes + IA)</button>
+    <div class="mt-3 rounded-2xl border border-line bg-surface2/60 p-3" id="prodBox" hidden>
+      <div id="prodBody"></div>
+      <button type="button" class="btn btn-dark w-full mt-3" id="applyInfo" hidden>Appliquer à la fiche</button>
+    </div>
+    <label class="lbl">Photo / étiquette</label>
+    <div class="flex items-center gap-3">
+      <div class="w-20 h-24 rounded-2xl bg-surface2 border border-line overflow-hidden grid place-items-center text-3xl shrink-0" id="photoPrev">🍷</div>
+      <div class="grid gap-2 flex-1">
+        <label class="btn btn-dark !min-h-[48px] cursor-pointer">📷 Prendre une photo<input id="photoCam" type="file" accept="image/*" capture="environment" class="hidden"></label>
+        <label class="btn btn-dark !min-h-[48px] cursor-pointer">🖼️ Galerie<input id="photoGal" type="file" accept="image/*" class="hidden"></label>
+        <button type="button" class="btn btn-dark !min-h-[44px] text-red-400" id="photoDel" hidden>Retirer la photo</button>
+      </div>
+    </div>
+    <p class="text-sm text-red-400 mt-3 min-h-[20px]" id="formErr"></p>
+    <div class="grid grid-cols-[1fr_1.4fr] gap-3 mt-2">
+      <button type="button" class="btn btn-dark" id="sheetCancel">Annuler</button>
+      <button type="submit" class="btn btn-wine" id="sheetSave">Enregistrer</button>
+    </div>
+  </form>
+</div>
+
+<!-- Fiche info + IA -->
+<div class="ovl" id="infoOverlay">
+  <div class="sheet pb-safe">
+    <h2 class="text-[22px] font-bold" id="infoTitle">Infos</h2>
+    <div class="mt-3" id="infoBody"></div>
+    <button type="button" class="btn btn-wine w-full mt-4" id="aiBtn">✨ Analyse complète &amp; Cote IA</button>
+    <div class="mt-3" id="aiBox"></div>
+    <div class="grid grid-cols-2 gap-3 mt-5">
+      <button type="button" class="btn btn-dark" id="infoRefresh">🔄 Actualiser</button>
+      <button type="button" class="btn btn-wine" id="infoClose">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<!-- Statistiques -->
+<div class="ovl" id="statsOverlay">
+  <div class="sheet pb-safe">
+    <h2 class="text-[22px] font-bold">📊 Statistiques de la cave</h2>
+    <div class="mt-3" id="statsBody"></div>
+    <div class="grid grid-cols-2 gap-3 mt-5">
+      <button type="button" class="btn btn-dark" id="csvBtn">⬇️ Export CSV</button>
+      <button type="button" class="btn btn-wine" id="statsClose">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<!-- Sommelier IA -->
+<div class="ovl" id="sommOverlay">
+  <div class="sheet pb-safe">
+    <h2 class="text-[22px] font-bold">🍽️ Conseiller Sommelier IA</h2>
+    <p class="text-zinc-400 text-sm mt-1">Dites ce que vous mangez ce soir : l’IA choisit la meilleure bouteille de votre cave.</p>
+    <div class="scroll-x flex gap-2 mt-3" id="sommChips">
+      <button type="button" class="chip" data-meal="Entrecôte grillée">Entrecôte</button>
+      <button type="button" class="chip" data-meal="Raclette">Raclette</button>
+      <button type="button" class="chip" data-meal="Poisson grillé">Poisson</button>
+      <button type="button" class="chip" data-meal="Plateau de fromages">Fromages</button>
+      <button type="button" class="chip" data-meal="Apéritif">Apéritif</button>
+    </div>
+    <textarea id="sommInput" class="field mt-3" placeholder="Ex : Magret de canard aux cèpes" maxlength="200"></textarea>
+    <button type="button" class="btn btn-wine w-full mt-3" id="sommGo">Choisir une bouteille</button>
+    <div class="mt-4" id="sommBody"></div>
+    <button type="button" class="btn btn-dark w-full mt-4" id="sommClose">Fermer</button>
+  </div>
+</div>
+
+<!-- Réglages -->
+<div class="ovl" id="settingsOverlay">
+  <div class="sheet pb-safe">
+    <h2 class="text-[22px] font-bold">Réglages</h2>
+    <label class="lbl" for="setRate">Taux d’appréciation annuel moyen (%)</label>
+    <div class="flex gap-2.5">
+      <button type="button" id="rateMinus" class="step !w-16 !h-14" aria-label="Moins">−</button>
+      <input id="setRate" class="field flex-1 min-w-0 text-center font-bold" type="number" inputmode="decimal" min="0" max="25" step="0.5">
+      <button type="button" id="ratePlus" class="step bg-wine !w-16 !h-14" aria-label="Plus">+</button>
+    </div>
+    <label class="lbl" for="setBasis">Le prix saisi correspond à</label>
+    <select id="setBasis" class="field">
+      <option value="vintage">Prix à la sortie du millésime</option>
+      <option value="added">Mon prix d’achat (depuis la date d’ajout)</option>
+    </select>
+    <label class="lbl">Nombre d’étages de la cave</label>
+    <div class="flex gap-2.5 items-center">
+      <button type="button" id="floorsMinus" class="step !w-16 !h-14" aria-label="Moins">−</button>
+      <div class="flex-1 text-center text-2xl font-bold" id="floorsVal">5</div>
+      <button type="button" id="floorsPlus" class="step bg-wine !w-16 !h-14" aria-label="Plus">+</button>
+    </div>
+    <div class="grid grid-cols-[1fr_1.4fr] gap-3 mt-5">
+      <button type="button" class="btn btn-dark" id="setCancel">Annuler</button>
+      <button type="button" class="btn btn-wine" id="setSave">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<!-- Compte -->
+<div class="ovl" id="accOverlay">
+  <div class="sheet pb-safe">
+    <h2 class="text-[22px] font-bold">Mon compte</h2>
+    <p class="text-zinc-400 mt-1 break-all" id="accEmail"></p>
+    <div class="grid gap-3 mt-4">
+      <button type="button" class="btn btn-dark" id="accSettings">⚙️ Valorisation et étages</button>
+      <button type="button" class="btn btn-dark" id="accCsv">⬇️ Exporter la cave (CSV)</button>
+      <button type="button" class="btn btn-dark text-red-400" id="accLogout">Se déconnecter</button>
+      <button type="button" class="btn btn-wine" id="accClose">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<!-- Scanner -->
+<div id="scanOverlay">
+  <div class="relative flex-1 overflow-hidden bg-black">
+    <video id="scanVideo" class="absolute inset-0 w-full h-full object-cover" playsinline muted autoplay></video>
+    <div class="absolute inset-0 grid place-items-center pointer-events-none">
+      <div style="width:84%;height:44%;border:2px solid #9b1b30;border-radius:18px;box-shadow:0 0 0 9999px rgba(0,0,0,.45)"></div>
+    </div>
+    <div id="scanRes" class="absolute left-3 bottom-3 text-[11px] text-white/80 bg-black/55 rounded-md px-2 py-0.5"></div>
+    <div id="scanMsg" class="absolute left-0 right-0 top-4 text-center text-sm text-white px-4" style="padding-top:env(safe-area-inset-top)">Placez le code dans le cadre</div>
+  </div>
+  <div class="bg-surface px-4 pt-3 pb-safe">
+    <div class="max-w-xl mx-auto">
+      <div class="scan-zoom">
+        <span class="text-xs uppercase tracking-wider text-zinc-400">Zoom</span>
+        <input id="zoomRange" type="range" min="1" max="4" step="0.1" value="1" class="flex-1">
+      </div>
+      <div class="scan-grid">
+        <button type="button" class="btn btn-dark" id="torchBtn">🔦 Torche</button>
+        <button type="button" class="btn btn-dark" id="scanPhoto">📷 Photo HD</button>
+        <button type="button" class="btn btn-dark" id="scanManual">⌨️ Saisir</button>
+        <button type="button" class="btn btn-wine" id="scanClose">Fermer</button>
+      </div>
+      <input class="hidden" id="hdInput" type="file" accept="image/*" capture="environment">
+    </div>
+  </div>
+</div>
+
+<div id="toast" role="status"></div>
+
+<script>
+(function(){
+'use strict';
+  /* ================================================================== */
+  /* Constantes, état, utilitaires                                        */
+  /* ================================================================== */
+  const SB_URL = 'https://nmomobhwlvtsreagyrjc.supabase.co';
+  const SB_KEY = 'sb_publishable_vfkzJLbmzR8ix8bq_oCeXA__qV5Cxsx';
+  const TIMEOUT_MS = 6000;
+  const YEAR = new Date().getFullYear();
+  const $ = id => document.getElementById(id);
+  const eur = new Intl.NumberFormat('fr-FR', {style:'currency', currency:'EUR'});
+
+  let sb = null, user = null, items = [], dirty = {}, rev = {}, view = 'loading', offline = false, offMsg = '';
+  let QTY_COL = 'qty', maxFloors = 5, flushing = false, flushTimer = null, retryTimer = null;
+  let editingId = null, currentPhoto = '', lastInfo = null, lookupTok = 0, meta = {};
+  let sortKey = 'name', sortDir = 1;
+  let settings = {rate:4, basis:'vintage'};
+
+  function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+  function lsSet(k, v){ try{ localStorage.setItem(k, v); return true; }catch(e){ return false; } }
+  function lsDel(k){ try{ localStorage.removeItem(k); }catch(e){} }
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function norm(s){ return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+  function haptic(){ try{ if(navigator.vibrate) navigator.vibrate(10); }catch(e){} }
+  function uuid(){
+    try{ if(crypto.randomUUID) return crypto.randomUUID(); }catch(e){}
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
+  }
+  function errText(e){ return String((e && (e.message || e.error_description || e.name)) || e || ''); }
+  function withTimeout(p, ms){
+    let t;
+    return Promise.race([Promise.resolve(p), new Promise((_, rej) => { t = setTimeout(() => rej(new Error('Délai de 6 s dépassé')), ms || TIMEOUT_MS); })])
+      .finally(() => clearTimeout(t));
+  }
+  let toastTimer = null;
+  function toast(msg){
+    const t = $('toast'); t.textContent = msg; t.style.display = 'block';
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.style.display = 'none'; }, 2600);
+  }
+  function spinnerHTML(msg){
+    return '<div class="flex items-center gap-3 text-zinc-400 text-[15px] py-2"><div class="spinner" style="width:22px;height:22px;border-width:3px;margin:0"></div><span>' + esc(msg) + '</span></div>';
+  }
+  function fmtPct(x){ return (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(1).replace('.', ',') + ' %'; }
+  function uid(){ return user ? user.id : '_'; }
+  const ck = () => 'maCave.items.' + uid(), dk = () => 'maCave.dirty.' + uid(), metaKey = () => 'maCave.meta.' + uid();
+
+  /* ================================================================== */
+  /* Vues et pile d'écrans (bouton retour Android)                        */
+  /* ================================================================== */
+  function setView(v){
+    view = v;
+    $('vLoading').hidden = v !== 'loading';
+    $('vProblem').hidden = v !== 'problem';
+    $('vAuth').hidden = v !== 'auth';
+    $('vApp').hidden = v !== 'app';
+  }
+  function hasLocalData(){
+    try{ const u = JSON.parse(lsGet('maCave.lastUser') || 'null'); return !!(u && u.id && lsGet('maCave.items.' + u.id) != null); }catch(e){ return false; }
+  }
+  function showProblem(detail){
+    $('probMsg').textContent = detail || 'Impossible de joindre le serveur.';
+    $('probOffline').hidden = !hasLocalData();
+    setView('problem');
+  }
+  const layers = [];
+  function openOverlay(id, hide){
+    $(id).classList.add('open');
+    layers.push({id:id, hide:hide || null});
+    try{ history.pushState({cave:layers.length}, ''); }catch(e){}
+  }
+  function hideTop(){ const l = layers.pop(); if(l){ $(l.id).classList.remove('open'); if(l.hide) try{ l.hide(); }catch(e){} } }
+  function closeOverlay(id){
+    if(layers.length && layers[layers.length - 1].id === id){ try{ history.back(); }catch(e){ hideTop(); } }
+    else{ const i = layers.findIndex(l => l.id === id); if(i >= 0) layers.splice(i, 1); $(id).classList.remove('open'); }
+  }
+  window.addEventListener('popstate', () => { if(layers.length) hideTop(); });
+  function closeThen(id, fn){
+    let done = false; const go = () => { if(done) return; done = true; setTimeout(fn, 30); };
+    if(layers.length && layers[layers.length - 1].id === id){
+      window.addEventListener('popstate', function h(){ window.removeEventListener('popstate', h); go(); });
+      setTimeout(go, 600);
+      try{ history.back(); }catch(e){ hideTop(); go(); }
+    } else { closeOverlay(id); go(); }
+  }
+  function closeAllOverlays(){ while(layers.length) hideTop(); }
+
+  /* ================================================================== */
+  /* Données : conversion, cache local, synchronisation                   */
+  /* ================================================================== */
+  function toItem(r){
+    const q = r.qty != null ? r.qty : r.quantity;
+    return {id:r.id, name:r.name || '', vintage:r.vintage ? parseInt(r.vintage, 10) : null, price:parseFloat(r.price) || 0,
+      qty:parseInt(q, 10) || 0, floor:parseInt(r.floor, 10) || 1, barcode:r.barcode || '', photo:r.photo || '',
+      created_at:r.created_at || new Date().toISOString(), updated_at:r.updated_at || new Date().toISOString()};
+  }
+  function toRow(b){
+    const o = {id:b.id, user_id:user.id, name:b.name, vintage:b.vintage || null, price:b.price, floor:b.floor,
+      barcode:b.barcode || null, photo:b.photo || null, updated_at:new Date().toISOString()};
+    o[QTY_COL] = b.qty;
+    return o;
+  }
+  function isMissingCol(e){
+    const m = errText(e) + ' ' + (e && e.code || '');
+    return /42703|PGRST204|does not exist|Could not find the/i.test(m) && /qty|quantity/i.test(m);
+  }
+  function isAuthErr(e){ return /jwt|token|401|not authenticated|invalid claim|expired/i.test(errText(e) + ' ' + (e && e.status || '') + ' ' + (e && e.code || '')); }
+  function persistCache(){
+    if(!user) return;
+    if(!lsSet(ck(), JSON.stringify(items))) lsSet(ck(), JSON.stringify(items.map(b => Object.assign({}, b, {photo:''}))));
+  }
+  function saveDirty(){ if(user) lsSet(dk(), JSON.stringify(dirty)); }
+  function loadLocal(){
+    try{ items = (JSON.parse(lsGet(ck()) || '[]') || []).map(toItem); }catch(e){ items = []; }
+    try{ dirty = JSON.parse(lsGet(dk()) || '{}') || {}; }catch(e){ dirty = {}; }
+    rev = {};
+    items.forEach(b => { if(b.floor > maxFloors) maxFloors = b.floor; });
+  }
+  function setOffline(flag, msg){
+    offline = flag; offMsg = msg || '';
+    const n = Object.keys(dirty).length, el = $('offBanner');
+    if(flag){
+      el.hidden = false;
+      el.textContent = (msg || 'Mode hors-ligne') + ' · Vos modifications restent sur cet appareil' + (n ? ' (' + n + ' en attente)' : '') + ' et seront envoyées au retour du réseau.';
+    } else if(n){ el.hidden = false; el.textContent = 'Synchronisation de ' + n + ' modification(s)…'; }
+    else el.hidden = true;
+  }
+  function markDirty(id, kind){
+    dirty[id] = (kind === 'del' || dirty[id] === 'del') ? 'del' : 'full';
+    rev[id] = (rev[id] || 0) + 1;
+    saveDirty(); persistCache();
+    clearTimeout(flushTimer); flushTimer = setTimeout(flush, 300);
+  }
+  async function upsertBottle(b){
+    for(let i = 0; i < 2; i++){
+      const r = await withTimeout(sb.from('bottles').upsert(toRow(b), {onConflict:'id'}));
+      if(!r.error) return;
+      if(isMissingCol(r.error)){ QTY_COL = QTY_COL === 'qty' ? 'quantity' : 'qty'; continue; }
+      throw r.error;
+    }
+    throw new Error('Colonne de quantité introuvable (qty / quantity).');
+  }
+  async function flush(){
+    if(flushing || !sb || !user || !Object.keys(dirty).length) return;
+    flushing = true; let failed = false;
+    try{
+      for(const id of Object.keys(dirty)){
+        const kind = dirty[id], r0 = rev[id] || 0;
+        try{
+          if(kind === 'del'){
+            const r = await withTimeout(sb.from('bottles').delete().eq('id', id));
+            if(r.error) throw r.error;
+          } else {
+            const b = items.find(x => x.id === id);
+            if(!b){ delete dirty[id]; continue; }
+            await upsertBottle(b);
+          }
+          if((rev[id] || 0) === r0) delete dirty[id];
+        }catch(e){
+          failed = true;
+          setOffline(true, isAuthErr(e) ? 'Session expirée : reconnectez-vous' : 'Synchronisation impossible (' + errText(e).slice(0, 60) + ')');
+          break;
+        }
+      }
+    } finally {
+      flushing = false; saveDirty();
+      if(!failed){
+        if(Object.keys(dirty).length){ clearTimeout(flushTimer); flushTimer = setTimeout(flush, 500); }
+        else setOffline(false);
+      } else { clearTimeout(retryTimer); retryTimer = setTimeout(flush, 30000); }
+    }
+  }
+  async function pullServer(){
+    if(!sb || !user) return;
+    try{
+      const r = await withTimeout(sb.from('bottles').select('*').order('created_at', {ascending:true}));
+      if(r.error) throw r.error;
+      const rows = r.data || [];
+      if(rows.length) QTY_COL = ('quantity' in rows[0] && !('qty' in rows[0])) ? 'quantity' : 'qty';
+      const local = new Map(items.map(b => [b.id, b])), seen = new Set(), merged = [];
+      rows.forEach(row => {
+        const s = toItem(row); seen.add(s.id);
+        if(dirty[s.id] === 'del') return;
+        merged.push(dirty[s.id] === 'full' && local.get(s.id) ? local.get(s.id) : s);
+      });
+      items.forEach(b => { if(!seen.has(b.id) && dirty[b.id] === 'full') merged.push(b); });
+      items = merged;
+      items.forEach(b => { if(b.floor > maxFloors) maxFloors = b.floor; });
+      persistCache(); render();
+      setOffline(false);
+      flush();
+    }catch(e){
+      setOffline(true, isAuthErr(e) ? 'Session expirée : reconnectez-vous' : 'Réseau indisponible');
+    }
+  }
+  async function reconnect(){
+    if(!sb || !user) return;
+    try{
+      const r = await withTimeout(sb.auth.getSession());
+      const s = r && r.data && r.data.session;
+      if(!s || !s.user){ setOffline(true, 'Session expirée : reconnectez-vous'); return; }
+      await pullServer();
+    }catch(e){ setOffline(true, 'Réseau indisponible'); }
+  }
+  window.addEventListener('online', () => { if(view === 'app') reconnect(); });
+  document.addEventListener('visibilitychange', () => { if(!document.hidden && view === 'app' && (offline || Object.keys(dirty).length)) reconnect(); });
+
+  /* ================================================================== */
+  /* Authentification                                                     */
+  /* ================================================================== */
+  function authError(e){
+    const m = errText(e);
+    if(/invalid login/i.test(m)) return 'E-mail ou mot de passe incorrect.';
+    if(/not confirmed/i.test(m)) return 'Confirmez d’abord votre e-mail (lien reçu par courrier).';
+    if(/already registered|already been registered/i.test(m)) return 'Un compte existe déjà avec cet e-mail.';
+    if(/password/i.test(m) && /6/.test(m)) return 'Le mot de passe doit contenir au moins 6 caractères.';
+    if(/fetch|network|délai|timeout|failed/i.test(m)) return 'Réseau indisponible ou trop lent. Réessayez.';
+    return m || 'Erreur inconnue.';
+  }
+  async function doAuth(signup){
+    const email = $('authEmail').value.trim(), password = $('authPass').value, msg = $('authMsg');
+    msg.textContent = '';
+    if(!email || password.length < 6){ msg.textContent = 'Saisissez un e-mail et un mot de passe de 6 caractères minimum.'; return; }
+    if(!sb){ msg.textContent = 'Service indisponible : vérifiez votre connexion Internet.'; return; }
+    $('authLogin').disabled = $('authSignup').disabled = true; msg.textContent = 'Connexion…';
+    try{
+      const r = signup ? await withTimeout(sb.auth.signUp({email:email, password:password})) : await withTimeout(sb.auth.signInWithPassword({email:email, password:password}));
+      if(r.error) throw r.error;
+      const u = (r.data && (r.data.user || (r.data.session && r.data.session.user))) || null;
+      if(signup && !(r.data && r.data.session)){ msg.textContent = 'Compte créé. Confirmez votre e-mail puis connectez-vous.'; return; }
+      msg.textContent = '';
+      if(u) await enterApp(u);
+    }catch(e){ msg.textContent = authError(e); }
+    finally{ $('authLogin').disabled = $('authSignup').disabled = false; }
+  }
+  $('authForm').addEventListener('submit', e => { e.preventDefault(); doAuth(false); });
+  $('authSignup').addEventListener('click', () => doAuth(true));
+
+  async function enterApp(u){
+    user = {id:u.id, email:u.email || ''};
+    lsSet('maCave.lastUser', JSON.stringify(user));
+    loadLocal(); loadMeta(); loadSettings();
+    setView('app'); setOffline(false); render();
+    await pullServer();
+  }
+  function enterOffline(msg){
+    let u = null; try{ u = JSON.parse(lsGet('maCave.lastUser') || 'null'); }catch(e){}
+    if(!u || !u.id){ showProblem(msg); return; }
+    user = u; loadLocal(); loadMeta(); loadSettings();
+    setView('app'); render(); setOffline(true, msg || 'Mode hors-ligne');
+  }
+  function leaveApp(clear){
+    closeAllOverlays();
+    if(clear && user){ lsDel(ck()); lsDel(dk()); lsDel(metaKey()); lsDel('maCave.lastUser'); }
+    user = null; items = []; dirty = {}; meta = {}; PCACHE.clear();
+    $('authPass').value = ''; $('authMsg').textContent = '';
+    setView('auth');
+  }
+  async function logout(){
+    closeOverlay('accOverlay');
+    try{ if(sb) await withTimeout(sb.auth.signOut()); }catch(e){}
+    finally{ leaveApp(true); }
+  }
+  $('probRetry').addEventListener('click', () => { setView('loading'); boot(); });
+  $('probOffline').addEventListener('click', () => enterOffline('Mode hors-ligne'));
+  $('probLogin').addEventListener('click', () => setView('auth'));
+
+  /* ---- Filet de sécurité global : aucun spinner ne reste bloqué ---- */
+  function killSpinners(){
+    if(view === 'loading') fallbackOffline('Une erreur inattendue est survenue.');
+  }
+  window.addEventListener('error', killSpinners);
+  window.addEventListener('unhandledrejection', e => { try{ e.preventDefault(); }catch(_){} killSpinners(); });
+
+  /* ================================================================== */
+  /* Profil du vin : type, garde, service, valorisation (moteur local)    */
+  /* ================================================================== */
+  const TYPE_DEF = {
+    R:{label:'Rouge', from:2, peak:6, to:12, t:[16,18]}, B:{label:'Blanc', from:1, peak:3, to:6, t:[9,11]},
+    P:{label:'Rosé', from:0, peak:1, to:3, t:[8,10]}, E:{label:'Champagne / bulles', from:1, peak:4, to:10, t:[6,8]},
+    L:{label:'Liquoreux', from:4, peak:15, to:40, t:[8,10]}, F:{label:'Fortifié', from:5, peak:20, to:50, t:[14,18]}
+  };
+  const COLORS = {R:'Rouge', B:'Blanc', P:'Rosé', E:'Champagne / bulles', O:'Autres'};
+  /* regex | nom | région | pays | cépages | type | dès | apogée | limite | T min | T max */
+  const APPEL = [
+    ['pauillac','Pauillac','Bordeaux','France','Cabernet Sauvignon, Merlot','R',8,20,40,16,18],
+    ['saint.?estephe','Saint-Estèphe','Bordeaux','France','Cabernet Sauvignon, Merlot','R',7,18,35,16,18],
+    ['saint.?julien','Saint-Julien','Bordeaux','France','Cabernet Sauvignon, Merlot','R',7,18,35,16,18],
+    ['margaux','Margaux','Bordeaux','France','Cabernet Sauvignon, Merlot','R',8,20,40,16,18],
+    ['pomerol|petrus','Pomerol','Bordeaux','France','Merlot, Cabernet Franc','R',7,18,35,16,18],
+    ['saint.?emilion','Saint-Émilion','Bordeaux','France','Merlot, Cabernet Franc','R',6,15,30,16,18],
+    ['sauternes|barsac|yquem','Sauternes','Bordeaux','France','Sémillon, Sauvignon Blanc','L',8,25,60,8,10],
+    ['pessac|graves|haut.?brion','Pessac-Léognan / Graves','Bordeaux','France','Cabernet Sauvignon, Merlot','R',6,15,30,16,18],
+    ['haut.?medoc|medoc','Médoc','Bordeaux','France','Cabernet Sauvignon, Merlot','R',5,12,25,16,18],
+    ['bordeaux','Bordeaux','Bordeaux','France','Merlot, Cabernet Sauvignon','R',3,8,15,15,17],
+    ['chablis','Chablis','Bourgogne','France','Chardonnay','B',3,8,15,10,12],
+    ['meursault|puligny|chassagne|montrachet','Côte de Beaune blanc','Bourgogne','France','Chardonnay','B',5,12,25,11,13],
+    ['gevrey|chambolle|vosne|nuits|pommard|volnay|corton|chambertin|musigny|romanee','Côte d’Or rouge','Bourgogne','France','Pinot Noir','R',6,15,30,15,17],
+    ['beaujolais|morgon|fleurie|brouilly|moulin.?a.?vent|chiroubles|julienas','Beaujolais','Beaujolais','France','Gamay','R',1,3,7,12,14],
+    ['pouilly.?fuisse|macon','Mâconnais','Bourgogne','France','Chardonnay','B',2,5,10,10,12],
+    ['bourgogne|burgundy','Bourgogne','Bourgogne','France','Pinot Noir, Chardonnay','R',3,7,12,14,16],
+    ['hermitage|cote.?rotie|cornas','Rhône nord','Vallée du Rhône','France','Syrah','R',8,18,35,16,18],
+    ['chateauneuf','Châteauneuf-du-Pape','Vallée du Rhône','France','Grenache, Syrah, Mourvèdre','R',6,15,30,16,18],
+    ['gigondas|vacqueyras|crozes|cotes?.?du.?rhone|saint.?joseph','Rhône','Vallée du Rhône','France','Grenache, Syrah','R',2,6,12,15,17],
+    ['condrieu','Condrieu','Vallée du Rhône','France','Viognier','B',2,5,10,9,11],
+    ['sancerre|pouilly.?fume','Loire (Sauvignon)','Val de Loire','France','Sauvignon Blanc','B',1,3,8,8,10],
+    ['vouvray|savennieres|montlouis|saumur','Loire (Chenin)','Val de Loire','France','Chenin Blanc','B',3,10,30,9,11],
+    ['chinon|bourgueil|saumur.?champigny','Loire rouge','Val de Loire','France','Cabernet Franc','R',3,8,15,14,16],
+    ['muscadet','Muscadet','Val de Loire','France','Melon de Bourgogne','B',1,3,6,8,10],
+    ['alsace|riesling|gewurztraminer|pinot gris','Alsace','Alsace','France','Riesling, Gewurztraminer, Pinot Gris','B',3,8,20,8,10],
+    ['bandol','Bandol','Provence','France','Mourvèdre','R',5,12,25,16,18],
+    ['cotes? de provence|provence','Provence','Provence','France','Grenache, Cinsault','P',0,1,3,8,10],
+    ['languedoc|minervois|corbieres|faugeres|saint.?chinian|roussillon|fitou','Languedoc-Roussillon','Languedoc','France','Grenache, Syrah, Carignan','R',2,6,12,15,17],
+    ['cahors','Cahors','Sud-Ouest','France','Malbec','R',4,10,20,16,18],
+    ['madiran','Madiran','Sud-Ouest','France','Tannat','R',5,12,25,16,18],
+    ['champagne','Champagne','Champagne','France','Chardonnay, Pinot Noir, Meunier','E',2,6,15,8,10],
+    ['cremant','Crémant','Plusieurs régions','France','Chardonnay, Pinot Noir','E',0,2,5,6,8],
+    ['prosecco|cava|franciacorta|spumante','Vin effervescent','Europe','Europe','Glera, Macabeo','E',0,2,4,6,8],
+    ['barolo|barbaresco','Barolo / Barbaresco','Piémont','Italie','Nebbiolo','R',8,18,35,16,18],
+    ['brunello','Brunello di Montalcino','Toscane','Italie','Sangiovese','R',8,18,30,16,18],
+    ['chianti','Chianti','Toscane','Italie','Sangiovese','R',3,8,15,16,18],
+    ['amarone|valpolicella','Valpolicella / Amarone','Vénétie','Italie','Corvina','R',5,15,30,16,18],
+    ['sassicaia|ornellaia|bolgheri|masseto|solaia','Super Toscan','Toscane','Italie','Cabernet, Merlot','R',6,15,30,16,18],
+    ['primitivo|nero d.?avola|montepulciano','Sud de l’Italie','Italie du Sud','Italie','Primitivo, Nero d’Avola','R',2,5,10,16,18],
+    ['rioja|ribera del duero|priorat|vega sicilia','Espagne (Tempranillo)','Espagne','Espagne','Tempranillo','R',5,12,25,16,18],
+    ['napa|sonoma|california|californie|opus one','Californie','Californie','États-Unis','Cabernet Sauvignon, Zinfandel','R',4,10,20,16,18],
+    ['mendoza|malbec','Argentine','Mendoza','Argentine','Malbec','R',2,6,12,16,18],
+    ['barossa|shiraz|penfolds|grange','Australie','Australie','Australie','Shiraz','R',4,10,20,16,18],
+    ['marlborough|sauvignon blanc','Marlborough','Nouvelle-Zélande','Nouvelle-Zélande','Sauvignon Blanc','B',1,2,5,8,10],
+    ['mosel|moselle|rheingau|kabinett|spatlese|auslese','Allemagne (Riesling)','Allemagne','Allemagne','Riesling','B',3,10,30,8,10],
+    ['porto|\\bport\\b|xeres|sherry|banyuls|maury','Vin fortifié','Péninsule ibérique','Portugal / Espagne','Touriga Nacional','F',5,20,50,14,18],
+    ['tokaji','Tokaji','Tokaj','Hongrie','Furmint','L',8,25,60,8,10]
+  ].map(a => ({re:new RegExp(a[0]), name:a[1], region:a[2], country:a[3], grapes:a[4].split(', '), type:a[5], from:a[6], peak:a[7], to:a[8], tmin:a[9], tmax:a[10]}));
+  const GRAPES = ['Cabernet Sauvignon','Cabernet Franc','Merlot','Pinot Noir','Syrah','Grenache','Mourvèdre','Gamay','Malbec','Tannat','Carignan','Cinsault',
+    'Sangiovese','Nebbiolo','Tempranillo','Zinfandel','Chardonnay','Sauvignon Blanc','Chenin Blanc','Riesling','Gewurztraminer','Pinot Gris','Viognier','Sémillon','Muscat','Melon de Bourgogne','Marsanne','Roussanne','Pinot Meunier']
+    .map(n => ({name:n, re:new RegExp(norm(n).replace(/ /g, '.?'))}));
+  function mineGrapes(txt){ return GRAPES.filter(g => g.re.test(txt)).map(g => g.name).slice(0, 5); }
+  function explicitType(t){
+    if(/champagne|cremant|prosecco|\bcava\b|franciacorta|mousseux|petillant|sparkling|\bbrut\b|spumante/.test(t)) return 'E';
+    if(/sauternes|barsac|liquoreux|moelleux|vendanges? tardives?|grains? nobles?|tokaji|monbazillac|passito|\bdoux\b/.test(t)) return 'L';
+    if(/\bporto\b|\bport\b|banyuls|\bmaury\b|rivesaltes|xeres|sherry|madere|marsala|fortifi/.test(t)) return 'F';
+    if(/\bros(e|ado|ato)\b/.test(t) && !/\b(rouge|red|rosso|tinto)\b/.test(t)) return 'P';
+    if(/\b(blanc|white|bianco|blanco|weiss)\b/.test(t)) return 'B';
+    if(/\b(rouge|red|rosso|tinto|rot)\b/.test(t)) return 'R';
+    return '';
+  }
+  function typeCode(s){ return s ? explicitType(norm(s)) : ''; }
+
+  /* ---- données locales par bouteille (infos enrichies + analyse IA) ---- */
+  const PCACHE = new Map();
+  function loadMeta(){ try{ meta = JSON.parse(lsGet(metaKey()) || '{}') || {}; }catch(e){ meta = {}; } PCACHE.clear(); }
+  function saveMeta(){ if(user) lsSet(metaKey(), JSON.stringify(meta)); }
+  function metaOf(id){ return meta[id] || {}; }
+  function slimInfo(i){
+    return {code:i.code, name:i.name, domain:i.domain, appellation:i.appellation, region:i.region, country:i.country, grapes:i.grapes, type:i.type,
+      alcohol:i.alcohol, quantity:i.quantity, labels:i.labels, categoriesText:i.categoriesText, description:String(i.description || '').slice(0, 500),
+      image:i.image, sources:i.sources};
+  }
+  function setMeta(id, info){ if(!id || !info) return; meta[id] = Object.assign({}, meta[id] || {}, {info:slimInfo(info), at:Date.now()}); PCACHE.clear(); saveMeta(); }
+  function setGroq(id, g){ if(!id || !g) return; meta[id] = Object.assign({}, meta[id] || {}, {groq:g, at:Date.now()}); PCACHE.clear(); saveMeta(); }
+  function dropMeta(id){ if(meta[id]){ delete meta[id]; PCACHE.clear(); saveMeta(); } }
+
+  function wineProfile(b, infoOv){
+    const mt = metaOf(b.id), info = infoOv || mt.info || null, gq = infoOv ? null : mt.groq || null;
+    const key = b.id + '|' + b.name + '|' + (mt.at || 0);
+    if(!infoOv && PCACHE.has(key)) return PCACHE.get(key);
+    const txt = norm([b.name, info ? [info.name, info.appellation, info.region, info.country, (info.grapes || []).join(' '), info.categoriesText].join(' ') : '',
+      gq ? [gq.appellation, gq.color].join(' ') : ''].join(' '));
+    const ms = APPEL.filter(a => a.re.test(txt));
+    let type = explicitType(norm(b.name)) || (gq && typeCode(gq.color)) || typeCode(info && info.type) || explicitType(txt) || (ms[0] ? ms[0].type : '');
+    const guessType = !type; if(!type) type = 'R';
+    const loc = ms.find(a => a.type === type) || ms[0] || null, ap = loc && loc.type === type ? loc : null, td = TYPE_DEF[type];
+    let from = td.from, peak = td.peak, to = td.to, t = td.t.slice(), basis = 'type';
+    if(ap){ from = ap.from; peak = ap.peak; to = ap.to; t = [ap.tmin, ap.tmax]; basis = 'appellation'; }
+    if(type === 'E' && b.vintage && /champagne/.test(txt)){ from = 5; peak = 15; to = 25; t = [8, 10]; basis = 'champagne millésimé'; }
+    if(gq && gq.to != null){ from = gq.from != null ? gq.from : from; peak = gq.peak != null ? gq.peak : Math.min(peak, gq.to); to = gq.to; basis = 'IA'; }
+    if(gq && gq.tmin != null) t = [gq.tmin, gq.tmax != null ? gq.tmax : gq.tmin];
+    const p = {type:type, typeLabel:td.label, from:from, peak:Math.max(from, peak), to:Math.max(peak, to), tmin:t[0], tmax:t[1], basis:basis, guessType:guessType,
+      appel:loc ? loc.name : '', region:loc ? loc.region : '', country:loc ? loc.country : '', grapesTypical:loc ? loc.grapes : [], grapesFound:mineGrapes(txt)};
+    if(!infoOv) PCACHE.set(key, p);
+    return p;
+  }
+  const STATUS = {
+    keep:{label:'À garder', cls:'text-sky-300 border-sky-400/40 bg-sky-400/10'},
+    drink:{label:'À boire', cls:'text-emerald-300 border-emerald-400/40 bg-emerald-400/10'},
+    decline:{label:'En déclin', cls:'text-orange-300 border-orange-400/40 bg-orange-400/10'}
+  };
+  function drinkStatus(b){
+    const p = wineProfile(b);
+    if(!b.vintage) return {key:'drink', sub:'sans millésime : prêt à boire', p:p, age:null};
+    const age = YEAR - b.vintage;
+    if(age < p.from) return {key:'keep', sub:'prêt vers ' + (b.vintage + p.from), p:p, age:age};
+    if(age > p.to) return {key:'decline', sub:'limite estimée ' + (b.vintage + p.to) + ' dépassée', p:p, age:age};
+    return {key:'drink', sub:age <= p.peak ? 'apogée jusqu’en ' + (b.vintage + p.peak) : 'à boire avant ' + (b.vintage + p.to), p:p, age:age};
+  }
+
+  /* ---- Réglages et valorisation ---- */
+  function loadSettings(){
+    try{
+      const s = JSON.parse(lsGet('maCave.settings') || 'null');
+      if(s){ const r = parseFloat(s.rate); if(!isNaN(r)) settings.rate = Math.max(0, Math.min(25, r)); if(s.basis === 'vintage' || s.basis === 'added') settings.basis = s.basis; }
+    }catch(e){}
+    const f = parseInt(lsGet('maCave.floors'), 10); if(f >= 1 && f <= 60) maxFloors = f;
+    items.forEach(b => { if(b.floor > maxFloors) maxFloors = b.floor; });
+  }
+  function saveSettings(){ lsSet('maCave.settings', JSON.stringify(settings)); lsSet('maCave.floors', String(maxFloors)); }
+  function growth(a, p, r){ a = Math.max(0, a); return Math.pow(1 + r, Math.min(a, p.peak)) * Math.pow(0.94, Math.max(0, a - p.to)); }
+  /* valeur estimée d'une bouteille : cote IA si disponible, sinon modèle d'appréciation */
+  function valuation(b){
+    const p = wineProfile(b), gq = metaOf(b.id).groq;
+    if(gq && gq.price != null && b.price > 0) return {unit:gq.price, pct:(gq.price / b.price - 1) * 100, na:false, src:'IA', p:p};
+    if(!b.vintage || !(b.price > 0)) return {unit:b.price, pct:0, na:true, src:'', p:p};
+    const r = settings.rate / 100, age = Math.max(0, YEAR - b.vintage);
+    let a0 = 0;
+    if(settings.basis === 'added'){ const y = new Date(b.created_at).getFullYear(); a0 = isNaN(y) ? age : Math.max(0, Math.min(age, y - b.vintage)); }
+    const unit = b.price * growth(age, p, r) / growth(a0, p, r);
+    return {unit:unit, pct:(unit / b.price - 1) * 100, na:false, src:'modèle', p:p};
+  }
+  function sparkSVG(b){
+    const v = valuation(b); if(v.na) return '';
+    const p = v.p, r = settings.rate / 100, a0 = 0, a1 = Math.max(p.to + 4, (b.vintage ? YEAR - b.vintage : 0) + 3), pts = [];
+    for(let i = 0; i <= 12; i++){ const a = a0 + (a1 - a0) * i / 12; pts.push(growth(a, p, r)); }
+    const mx = Math.max.apply(null, pts), mn = Math.min.apply(null, pts), W = 72, H = 28;
+    const d = pts.map((y, i) => (i ? 'L' : 'M') + (i / 12 * W).toFixed(1) + ' ' + (H - 3 - (mx === mn ? 0.5 : (y - mn) / (mx - mn)) * (H - 6)).toFixed(1)).join(' ');
+    const age = b.vintage ? Math.max(0, YEAR - b.vintage) : 0, cx = Math.min(W, age / (a1 - a0) * W);
+    const cy = H - 3 - (mx === mn ? 0.5 : (growth(age, p, r) - mn) / (mx - mn)) * (H - 6);
+    return '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" class="shrink-0"><path d="' + d + '" fill="none" stroke="#9b1b30" stroke-width="2" stroke-linecap="round"/><circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="3" fill="#fff"/></svg>';
+  }
+  function totalsEst(){
+    let base = 0, est = 0;
+    items.forEach(b => { base += b.qty * b.price; est += valuation(b).unit * b.qty; });
+    return {base:base, est:est, pct:base > 0 ? (est / base - 1) * 100 : 0};
+  }
+
+  /* ---- Estimation locale de secours (si l'IA est indisponible) ---- */
+  const PRESTIGE = [
+    [/romanee.?conti|petrus|\bleroy\b|screaming eagle|opus one|sassicaia|masseto|penfolds grange|\bsalon\b|krug|dom perignon|cristal|egly.?ouriet|selosse/, 55],
+    [/latour|lafite|margaux|haut.?brion|mouton|cheval blanc|\bausone\b|yquem|angelus|\bpavie\b|leoville|pichon|cos d.?estournel|montrose|palmer|hermitage|cote.?rotie|chateauneuf|chambertin|musigny|corton|montrachet|barolo|barbaresco|brunello|amarone|vega sicilia/, 35],
+    [/pauillac|saint.?julien|saint.?estephe|pomerol|saint.?emilion|pessac|sauternes|vosne|gevrey|chambolle|pommard|volnay|meursault|puligny|chassagne|champagne|condrieu|bandol/, 18]
+  ];
+  const GOOD_VINT = [1945,1947,1959,1961,1982,1989,1990,2000,2005,2009,2010,2015,2016,2018,2019,2020];
+  function aiLocal(b, info){
+    const p = wineProfile(b, info || metaOf(b.id).info || null), txt = norm(b.name + ' ' + (info ? [info.domain, info.appellation].join(' ') : ''));
+    const age = b.vintage ? Math.max(0, YEAR - b.vintage) : null; let score = 20, pres = 0;
+    for(const x of PRESTIGE){ if(x[0].test(txt)){ pres = x[1]; break; } }
+    score += pres;
+    if(b.vintage){ if(GOOD_VINT.indexOf(b.vintage) >= 0) score += 12; if(age >= 30) score += 14; else if(age >= 15) score += 8; if(age > p.to) score -= 12; }
+    if(b.price >= 200) score += 14; else if(b.price >= 60) score += 7;
+    score = Math.max(0, Math.min(100, score));
+    const mult = Math.max(0.9, Math.min(1.6, 1 + (score - 30) / 100 * (pres >= 35 ? 1 : 0.6)));
+    const v = valuation(b), unit = b.price > 0 ? v.unit * mult : 0;
+    return {price:b.price > 0 ? unit : null, low:unit * 0.8, high:unit * 1.2, rarity:score >= 75 ? 'très rare' : score >= 55 ? 'rare' : score >= 38 ? 'recherché' : 'courant', score:score, local:true};
+  }
+
+  /* ================================================================== */
+  /* Tri, rendu de la liste                                               */
+  /* ================================================================== */
+  const SORTS = {floor:1, name:1, price:-1, vintage:-1, qty:-1};
+  function loadSort(){
+    try{ const s = JSON.parse(lsGet('maCave.sort') || 'null'); if(s && SORTS[s.k] != null){ sortKey = s.k; sortDir = s.d === -1 ? -1 : 1; } }catch(e){}
+  }
+  function sorter(){
+    const k = sortKey, d = sortDir, cmpName = (a, b) => a.name.localeCompare(b.name, 'fr', {sensitivity:'base'});
+    return (a, b) => {
+      let r = 0;
+      if(k === 'name') r = cmpName(a, b);
+      else if(k === 'floor') r = a.floor - b.floor || cmpName(a, b);
+      else if(k === 'price') r = a.price - b.price;
+      else if(k === 'vintage') r = (a.vintage || 0) - (b.vintage || 0);
+      else if(k === 'qty') r = a.qty - b.qty;
+      return (r || cmpName(a, b)) * (r ? d : 1);
+    };
+  }
+  function updateSortUI(){
+    $('sortBar').querySelectorAll('.chip').forEach(c => {
+      const on = c.getAttribute('data-sort') === sortKey;
+      c.classList.toggle('chip-on', on);
+      c.querySelector('.arr').textContent = on ? (sortDir === 1 ? '▲' : '▼') : '';
+    });
+  }
+  $('sortBar').addEventListener('click', e => {
+    const c = e.target.closest('.chip'); if(!c) return;
+    const k = c.getAttribute('data-sort');
+    if(k === sortKey) sortDir = -sortDir; else { sortKey = k; sortDir = SORTS[k]; }
+    lsSet('maCave.sort', JSON.stringify({k:sortKey, d:sortDir})); haptic(); render();
+  });
+  $('q').addEventListener('input', () => render());
+
+  const ICON_AI = '<svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg>';
+  const ICON_INFO = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg>';
+  const ICON_EDIT = '<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>';
+  const ICON_DEL = '<svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/></svg>';
+
+  function cardHTML(b){
+    const vint = b.vintage ? b.vintage : 'Sans millésime';
+    const photo = b.photo ? '<img src="' + esc(b.photo) + '" alt="" loading="lazy" class="w-full h-full object-cover block">' : '🍷';
+    const st = drinkStatus(b), S = STATUS[st.key], v = valuation(b);
+    const est = v.na ? '' : '<div class="flex items-center gap-2 mt-1.5">' + sparkSVG(b) +
+      '<div class="text-[13px] leading-tight"><span class="text-zinc-400">' + (v.src === 'IA' ? 'Cote IA' : 'Estimée') + '</span> <b class="text-white">' + eur.format(v.unit) + '</b> ' +
+      '<span class="font-bold whitespace-nowrap ' + (v.pct >= 0 ? 'text-emerald-400' : 'text-red-400') + '">' + (v.pct >= 0 ? '▲ ' : '▼ ') + fmtPct(v.pct) + '</span></div></div>';
+    return '<article class="flex gap-3.5 p-3.5 bg-surface border border-line rounded-[22px]" data-id="' + esc(b.id) + '">' +
+      '<div class="w-[84px] h-[112px] shrink-0 rounded-2xl overflow-hidden bg-surface2 border border-line grid place-items-center text-3xl">' + photo + '</div>' +
+      '<div class="flex-1 min-w-0 flex flex-col">' +
+        '<div class="text-lg font-bold leading-tight break-words">' + esc(b.name) + '</div>' +
+        '<div class="text-sm text-zinc-400 mt-0.5">' + esc(vint) + ' · ' + eur.format(b.price) + '</div>' +
+        '<div class="mt-1.5 flex items-center flex-wrap gap-x-2 gap-y-0.5"><span class="inline-block px-2.5 py-0.5 rounded-full border text-xs font-bold ' + S.cls + '">' + S.label + '</span>' +
+        '<span class="text-xs text-zinc-500">' + esc(st.sub) + '</span></div>' + est +
+        (b.barcode ? '<div class="text-xs text-zinc-500 mt-0.5 tracking-wide tabular-nums break-all">▮▯▮ ' + esc(b.barcode) + '</div>' : '') +
+        '<div class="flex flex-wrap items-center gap-1.5 mt-2">' +
+          '<span class="px-2.5 py-1 rounded-full bg-surface2 border border-line text-xs font-bold mr-1">Étage <span class="text-wine">' + b.floor + '</span></span>' +
+          '<button type="button" class="ibtn text-wine" data-act="ai" aria-label="Analyse complète et cote IA">' + ICON_AI + '</button>' +
+          '<button type="button" class="ibtn" data-act="info" aria-label="Infos produit">' + ICON_INFO + '</button>' +
+          '<button type="button" class="ibtn" data-act="edit" aria-label="Modifier">' + ICON_EDIT + '</button>' +
+          '<button type="button" class="ibtn text-red-400" data-act="del" aria-label="Supprimer">' + ICON_DEL + '</button>' +
+        '</div>' +
+        '<div class="mt-auto pt-2.5 flex items-center justify-between gap-2 flex-wrap">' +
+          '<div class="text-[13px] text-zinc-400">Valeur<b class="block text-[15px] text-white">' + eur.format(b.qty * b.price) + '</b></div>' +
+          '<div class="flex items-center gap-1 bg-surface2 rounded-[18px] p-1">' +
+            '<button type="button" class="step" data-act="minus" aria-label="Retirer une bouteille"' + (b.qty <= 0 ? ' disabled' : '') + '>−</button>' +
+            '<div class="min-w-[40px] text-center text-[22px] font-bold tabular-nums ' + (b.qty <= 0 ? 'text-red-400' : '') + '">' + b.qty + '</div>' +
+            '<button type="button" class="step bg-wine" data-act="plus" aria-label="Ajouter une bouteille">+</button>' +
+          '</div>' +
+        '</div>' +
+      '</div></article>';
+  }
+  function render(){
+    if(!user) return;
+    const term = $('q').value.trim().toLowerCase();
+    const shown = items.filter(b => !term || b.name.toLowerCase().indexOf(term) !== -1).sort(sorter());
+    let bottles = 0, total = 0;
+    items.forEach(b => { bottles += b.qty; total += b.qty * b.price; });
+    $('totalBottles').textContent = bottles;
+    $('totalValue').textContent = eur.format(total);
+    const te = totalsEst();
+    $('totalEst').innerHTML = items.length
+      ? 'Estimée <b class="text-white">' + eur.format(te.est) + '</b> <span class="font-bold ' + (te.pct >= 0 ? 'text-emerald-400' : 'text-red-400') + '">' + (te.pct >= 0 ? '▲ ' : '▼ ') + fmtPct(te.pct) + '</span>' : '';
+    updateSortUI();
+    if(!shown.length){
+      $('list').innerHTML = '<div class="text-center text-zinc-400 py-12 px-5 leading-relaxed"><div class="text-5xl mb-2">🍾</div>' +
+        (items.length ? 'Aucune bouteille ne correspond à votre recherche.' : 'Votre cave est vide.<br>Touchez « Ajouter » ou scannez un code-barres.') + '</div>';
+      return;
+    }
+    $('list').innerHTML = shown.map(cardHTML).join('');
+  }
+  $('list').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-act]'); if(!btn) return;
+    const art = btn.closest('article'); if(!art) return;
+    const id = art.getAttribute('data-id'), b = items.find(x => x.id === id); if(!b) return;
+    const act = btn.getAttribute('data-act');
+    if(act === 'plus'){ b.qty++; haptic(); markDirty(id, 'full'); render(); }
+    else if(act === 'minus'){ if(b.qty > 0){ b.qty--; haptic(); markDirty(id, 'full'); render(); } }
+    else if(act === 'edit') openSheet(b);
+    else if(act === 'info') openInfo(b, false);
+    else if(act === 'ai') openInfo(b, true);
+    else if(act === 'del'){
+      if(confirm('Supprimer « ' + b.name + ' » de la cave ?')){
+        items = items.filter(x => x.id !== id); dropMeta(id); markDirty(id, 'del'); render();
+      }
+    }
+  });
+
+  /* ================================================================== */
+  /* Photo                                                                */
+  /* ================================================================== */
+  function drawToJpeg(img, max){
+    const w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height;
+    const k = Math.min(1, max / Math.max(w0, h0)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w0 * k)); c.height = Math.max(1, Math.round(h0 * k));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.72);
+  }
+  function blobToImage(blob){
+    return new Promise((res, rej) => {
+      const u = URL.createObjectURL(blob), im = new Image();
+      im.onload = () => { URL.revokeObjectURL(u); res(im); };
+      im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('image illisible')); };
+      im.src = u;
+    });
+  }
+  async function compressImage(file){ return drawToJpeg(await blobToImage(file), 640); }
+  async function remoteImage(url){
+    try{
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+      try{
+        const r = await fetch(url, {signal:ctl.signal, referrerPolicy:'no-referrer'});
+        if(!r.ok) return '';
+        return drawToJpeg(await blobToImage(await r.blob()), 640);
+      } finally { clearTimeout(t); }
+    }catch(e){ return ''; }
+  }
+  function showPhotoPreview(){
+    $('photoPrev').innerHTML = currentPhoto ? '<img src="' + esc(currentPhoto) + '" alt="" class="w-full h-full object-cover">' : '🍷';
+    $('photoDel').hidden = !currentPhoto;
+  }
+  async function onPhoto(ev){
+    const f = ev.target.files && ev.target.files[0]; ev.target.value = '';
+    if(!f) return;
+    try{ currentPhoto = await compressImage(f); showPhotoPreview(); }
+    catch(e){ toast('Photo illisible : essayez une autre image.'); }
+  }
+  $('photoCam').addEventListener('change', onPhoto);
+  $('photoGal').addEventListener('change', onPhoto);
+  $('photoDel').addEventListener('click', () => { currentPhoto = ''; showPhotoPreview(); });
+
+  /* ================================================================== */
+  /* Fiche d'ajout / édition                                              */
+  /* ================================================================== */
+  function fillFloors(sel){
+    let h = ''; const top = Math.max(maxFloors, sel || 1);
+    for(let i = 1; i <= top; i++) h += '<option value="' + i + '">Étage ' + i + '</option>';
+    $('fFloor').innerHTML = h; $('fFloor').value = String(sel || 1);
+  }
+  function findByCode(code, exceptId){ return code ? items.find(b => b.barcode === code && b.id !== exceptId) : null; }
+  function openSheet(b, prefill){
+    editingId = b ? b.id : null; lastInfo = null; lastGroq = null; lookupTok++;
+    $('sheetTitle').textContent = b ? 'Modifier la bouteille' : 'Nouvelle bouteille';
+    $('fName').value = b ? b.name : (prefill && prefill.name) || '';
+    $('fVintage').value = b && b.vintage ? b.vintage : '';
+    $('fPrice').value = b ? b.price : '';
+    $('fQty').value = b ? b.qty : 1;
+    $('fCode').value = b ? b.barcode : (prefill && prefill.barcode) || '';
+    fillFloors(b ? b.floor : 1);
+    currentPhoto = b ? b.photo : ''; showPhotoPreview();
+    $('formErr').textContent = ''; $('prodBox').hidden = true; $('prodBody').innerHTML = ''; $('applyInfo').hidden = true;
+    if(!$('sheetOverlay').classList.contains('open')) openOverlay('sheetOverlay', () => { lookupTok++; });
+  }
+  function closeSheet(){ closeOverlay('sheetOverlay'); }
+  $('addBtn').addEventListener('click', () => openSheet(null));
+  $('sheetCancel').addEventListener('click', closeSheet);
+  $('sheetOverlay').addEventListener('click', e => { if(e.target === $('sheetOverlay')) closeSheet(); });
+  $('qtyMinus').addEventListener('click', () => { $('fQty').value = Math.max(0, (parseInt($('fQty').value, 10) || 0) - 1); haptic(); });
+  $('qtyPlus').addEventListener('click', () => { $('fQty').value = (parseInt($('fQty').value, 10) || 0) + 1; haptic(); });
+  $('fCodeScan').addEventListener('click', () => openScanner('field'));
+
+  $('bottleForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const name = $('fName').value.trim(), err = $('formErr');
+    const vintage = $('fVintage').value.trim() === '' ? null : parseInt($('fVintage').value, 10);
+    const price = parseFloat(String($('fPrice').value).replace(',', '.')) || 0;
+    const qty = parseInt($('fQty').value, 10), floor = parseInt($('fFloor').value, 10) || 1, code = $('fCode').value.replace(/\s+/g, '').slice(0, 64);
+    if(!name){ err.textContent = 'Le nom du vin est obligatoire.'; return; }
+    if(vintage != null && (isNaN(vintage) || vintage < 1800 || vintage > 2100)){ err.textContent = 'Millésime invalide (1800–2100).'; return; }
+    if(price < 0 || isNaN(qty) || qty < 0){ err.textContent = 'Prix et quantité doivent être positifs.'; return; }
+    const dup = findByCode(code, editingId);
+    if(dup && !confirm('Le code ' + code + ' est déjà utilisé par « ' + dup.name + ' ». Enregistrer quand même ?')) return;
+    let id = editingId;
+    if(id){
+      const b = items.find(x => x.id === id);
+      if(b){ b.name = name; b.vintage = vintage; b.price = price; b.qty = qty; b.floor = floor; b.barcode = code; b.photo = currentPhoto; b.updated_at = new Date().toISOString(); }
+    } else {
+      id = uuid(); const now = new Date().toISOString();
+      items.push({id:id, name:name, vintage:vintage, price:price, qty:qty, floor:floor, barcode:code, photo:currentPhoto, created_at:now, updated_at:now});
+    }
+    if(floor > maxFloors){ maxFloors = floor; saveSettings(); }
+    markDirty(id, 'full');
+    if(lastInfo) setMeta(id, lastInfo);
+    if(lastGroq) setGroq(id, lastGroq);
+    PCACHE.clear(); render(); closeSheet(); toast('Bouteille enregistrée.');
+  });
+
+  /* ================================================================== */
+  /* Compte et réglages                                                   */
+  /* ================================================================== */
+  function openAccount(){ $('accEmail').textContent = user ? user.email : ''; openOverlay('accOverlay'); }
+  $('accBtn').addEventListener('click', openAccount);
+  $('accClose').addEventListener('click', () => closeOverlay('accOverlay'));
+  $('accOverlay').addEventListener('click', e => { if(e.target === $('accOverlay')) closeOverlay('accOverlay'); });
+  $('accLogout').addEventListener('click', logout);
+  $('accCsv').addEventListener('click', exportCSV);
+  let tmpFloors = 5;
+  function openSettings(){
+    $('setRate').value = settings.rate; $('setBasis').value = settings.basis;
+    const need = items.reduce((m, b) => Math.max(m, b.floor), 1);
+    tmpFloors = Math.max(maxFloors, need); $('floorsVal').textContent = tmpFloors;
+    openOverlay('settingsOverlay');
+  }
+  $('accSettings').addEventListener('click', () => closeThen('accOverlay', openSettings));
+  $('setCancel').addEventListener('click', () => closeOverlay('settingsOverlay'));
+  $('settingsOverlay').addEventListener('click', e => { if(e.target === $('settingsOverlay')) closeOverlay('settingsOverlay'); });
+  $('rateMinus').addEventListener('click', () => { const v = parseFloat($('setRate').value); $('setRate').value = Math.max(0, (isNaN(v) ? settings.rate : v) - 0.5); });
+  $('ratePlus').addEventListener('click', () => { const v = parseFloat($('setRate').value); $('setRate').value = Math.min(25, (isNaN(v) ? settings.rate : v) + 0.5); });
+  $('floorsMinus').addEventListener('click', () => {
+    const need = items.reduce((m, b) => Math.max(m, b.floor), 1);
+    if(tmpFloors > need){ tmpFloors--; $('floorsVal').textContent = tmpFloors; } else toast('Des bouteilles sont rangées à l’étage ' + need + '.');
+  });
+  $('floorsPlus').addEventListener('click', () => { if(tmpFloors < 60){ tmpFloors++; $('floorsVal').textContent = tmpFloors; } });
+  $('setSave').addEventListener('click', () => {
+    const r = parseFloat(String($('setRate').value).replace(',', '.'));
+    settings.rate = isNaN(r) ? settings.rate : Math.max(0, Math.min(25, r));
+    settings.basis = $('setBasis').value === 'added' ? 'added' : 'vintage';
+    maxFloors = tmpFloors; saveSettings(); render(); closeOverlay('settingsOverlay'); toast('Réglages enregistrés.');
+  });
+
+  /* ================================================================== */
+  /* Recherche croisée : Open Wine/Food/Products Facts, Wikidata, Wikipédia */
+  /* ================================================================== */
+  const OFF_FIELDS = 'code,product_name,product_name_fr,generic_name,brands,quantity,labels,categories,categories_tags,image_front_url,image_url,origins,countries,nutriments';
+  const DBS = [
+    {host:'world.openwinefacts.org', label:'Open Wine Facts'},
+    {host:'world.openfoodfacts.org', label:'Open Food Facts'},
+    {host:'world.openproductsfacts.org', label:'Open Products Facts'}
+  ];
+  const WINE_RE = /\bvins?\b|wine|vignoble|appellation|\baoc\b|\baop\b|ch[aâ]teau|domaine|\bcru\b|champagne|c[ée]page|grape|viticol|winery|liquoreux|spirit/i;
+  const infoCache = new Map();
+  const enc = encodeURIComponent;
+
+  async function getJSON(url, ms){
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms || TIMEOUT_MS);
+    try{
+      const r = await fetch(url, {signal:ctl.signal});
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } finally { clearTimeout(t); }
+  }
+  function cleanName(n){
+    return String(n || '').replace(/\b(1[89]\d\d|20\d\d)\b/g, ' ').replace(/\b(aoc|aop|igp|doc|docg|75\s?cl|0[.,]75\s?l)\b/gi, ' ').replace(/[()\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  function cleanTags(s){ return String(s || '').split(',').map(x => x.replace(/^[a-z]{2}:/i, '').replace(/-/g, ' ').trim()).filter(Boolean); }
+  function extractProduct(p, db){
+    if(!p) return null;
+    const name = String(p.product_name_fr || p.product_name || p.generic_name || '').trim();
+    if(!name) return null;
+    const cats = (p.categories || '') + ' ' + cleanTags((p.categories_tags || []).join(',')).join(' ');
+    const txt = norm([name, cats, p.labels, p.origins].join(' '));
+    const ap = APPEL.find(a => a.re.test(txt));
+    const alc = p.nutriments && (p.nutriments.alcohol_value || p.nutriments.alcohol_100g || p.nutriments.alcohol);
+    return {name:name, domain:String(p.brands || '').split(',')[0].trim(), code:p.code || '', quantity:p.quantity || '',
+      appellation:ap ? ap.name : '', region:ap ? ap.region : String(p.origins || '').split(',')[0].trim(), country:(cleanTags(p.countries)[0] || (ap ? ap.country : '')).replace(/^./, c => c.toUpperCase()),
+      grapes:mineGrapes(txt), type:explicitType(txt) ? TYPE_DEF[explicitType(txt)].label : '', alcohol:alc ? parseFloat(alc) : null,
+      labels:cleanTags(p.labels).slice(0, 6), categoriesText:cats.trim().slice(0, 300), image:p.image_front_url || p.image_url || '',
+      sources:[{label:db.label, url:p.code ? 'https://' + db.host + '/product/' + p.code : ''}]};
+  }
+  async function fetchDB(db, code){
+    const j = await getJSON('https://' + db.host + '/api/v2/product/' + enc(code) + '.json?fields=' + OFF_FIELDS);
+    return j && j.status === 1 ? extractProduct(j.product, db) : null;
+  }
+  async function searchDB(db, name){
+    const j = await getJSON('https://' + db.host + '/cgi/search.pl?search_simple=1&action=process&json=1&page_size=6&fields=' + OFF_FIELDS + '&search_terms=' + enc(cleanName(name)));
+    const list = (j && j.products) || [];
+    const hit = list.find(p => /wine|vin|alcoholic|liquoreux|champagne/i.test((p.categories || '') + ' ' + (p.categories_tags || []).join(' '))) || null;
+    return hit ? extractProduct(hit, db) : null;
+  }
+  async function wikidataLookup(name){
+    const q = cleanName(name); if(q.length < 3) return null;
+    const s = await getJSON('https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&language=fr&uselang=fr&type=item&limit=6&origin=*&search=' + enc(q));
+    const hit = ((s && s.search) || []).find(x => WINE_RE.test((x.description || '') + ' ' + (x.label || '')));
+    if(!hit) return null;
+    const w = 'wd:' + hit.id;
+    const sparql = 'SELECT ?grapeLabel ?regionLabel ?countryLabel ?image WHERE { OPTIONAL{' + w + ' wdt:P186 ?grape.} OPTIONAL{' + w + ' wdt:P131 ?region.} OPTIONAL{' + w + ' wdt:P17 ?country.} OPTIONAL{' + w + ' wdt:P18 ?image.} SERVICE wikibase:label { bd:serviceParam wikibase:language "fr,en". } } LIMIT 20';
+    let rows = [];
+    try{ const j = await getJSON('https://query.wikidata.org/sparql?format=json&query=' + enc(sparql)); rows = (j && j.results && j.results.bindings) || []; }catch(e){}
+    const uniq = k => Array.from(new Set(rows.map(r => r[k] && r[k].value).filter(Boolean)));
+    const img = uniq('image')[0];
+    return {name:hit.label || q, appellation:hit.label || '', region:uniq('regionLabel')[0] || '', country:uniq('countryLabel')[0] || '',
+      grapes:uniq('grapeLabel').filter(x => !/^Q\d+$/.test(x)).slice(0, 6), description:hit.description || '',
+      image:img ? String(img).replace(/^http:/, 'https:') + (/\?/.test(img) ? '' : '?width=400') : '',
+      sources:[{label:'Wikidata (SPARQL)', url:'https://www.wikidata.org/wiki/' + hit.id}]};
+  }
+  async function wikipediaLookup(name){
+    const q = cleanName(name); if(q.length < 3) return null;
+    const s = await getJSON('https://fr.wikipedia.org/w/api.php?action=query&list=search&srlimit=3&format=json&origin=*&srsearch=' + enc(q + ' vin'));
+    const titles = ((s && s.query && s.query.search) || []).map(x => x.title);
+    for(const t of titles){
+      const j = await getJSON('https://fr.wikipedia.org/api/rest_v1/page/summary/' + enc(t));
+      if(j && j.extract && WINE_RE.test(j.extract + ' ' + (j.description || ''))){
+        return {name:j.title || t, description:String(j.extract).slice(0, 500), image:(j.thumbnail && j.thumbnail.source) || '',
+          sources:[{label:'Wikipédia', url:(j.content_urls && j.content_urls.desktop && j.content_urls.desktop.page) || ''}]};
+      }
+    }
+    return null;
+  }
+  function mergeInfo(list){
+    const out = {name:'', domain:'', appellation:'', region:'', country:'', grapes:[], type:'', alcohol:null, quantity:'', labels:[], categoriesText:'', description:'', image:'', code:'', sources:[]};
+    list.filter(Boolean).forEach(i => {
+      ['name','domain','appellation','region','country','type','quantity','categoriesText','description','image','code'].forEach(k => { if(!out[k] && i[k]) out[k] = i[k]; });
+      if(out.alcohol == null && i.alcohol != null && !isNaN(i.alcohol)) out.alcohol = i.alcohol;
+      (i.grapes || []).forEach(g => { if(out.grapes.indexOf(g) < 0) out.grapes.push(g); });
+      (i.labels || []).forEach(g => { if(out.labels.indexOf(g) < 0) out.labels.push(g); });
+      (i.sources || []).forEach(s => out.sources.push(s));
+    });
+    return out.sources.length ? out : null;
+  }
+  async function lookupAll(code, name){
+    const key = (code || '') + '|' + norm(name);
+    if(infoCache.has(key)) return infoCache.get(key);
+    const s1 = [];
+    if(code && code.length >= 6) DBS.forEach(d => s1.push(fetchDB(d, code)));
+    else if(name) DBS.slice(0, 2).forEach(d => s1.push(searchDB(d, name)));
+    const r1 = (await Promise.allSettled(s1)).map(r => r.status === 'fulfilled' ? r.value : null);
+    const base = mergeInfo(r1), nm = (base && base.name) || name || '';
+    const r2 = nm ? (await Promise.allSettled([wikidataLookup(nm), wikipediaLookup(nm)])).map(r => r.status === 'fulfilled' ? r.value : null) : [];
+    const merged = mergeInfo(r1.concat(r2));
+    if(merged){ if(code) merged.code = code; infoCache.set(key, merged); }
+    return merged;
+  }
+  async function lookupSafe(code, name){
+    try{ return await withTimeout(lookupAll(String(code || '').replace(/\s+/g, ''), name || ''), 13500); }
+    catch(e){ return null; }
+  }
+
+  /* ================================================================== */
+  /* IA Groq (compatible OpenAI) : sommelier, cote, synthèse              */
+  /* ================================================================== */
+  const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
+  const GROQ_KEY = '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';
+  const GROQ_MODELS = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
+  async function groqCall(model, messages, maxTokens){
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+    try{
+      const r = await fetch(GROQ_URL, {method:'POST', signal:ctl.signal,
+        headers:{'Content-Type':'application/json', 'Authorization':'Bearer ' + GROQ_KEY},
+        body:JSON.stringify({model:model, messages:messages, temperature:0.3, max_tokens:maxTokens || 1000, response_format:{type:'json_object'}})});
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      return String(j.choices[0].message.content || '');
+    } finally { clearTimeout(t); }
+  }
+  async function groqJSON(messages, maxTokens){
+    let lastErr = null;
+    for(const m of GROQ_MODELS){
+      try{
+        const txt = await groqCall(m, messages, maxTokens);
+        const o = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));
+        return {obj:o, model:m};
+      }catch(e){ lastErr = e; }
+    }
+    throw lastErr || new Error('Groq indisponible');
+  }
+  function gNum(x, lo, hi){ const n = parseFloat(String(x).replace(',', '.')); return isFinite(n) && n >= lo && n <= hi ? n : null; }
+  function gStr(x, n){ return typeof x === 'string' && x.trim() && !/^(null|inconnu|n\/a)$/i.test(x.trim()) ? x.trim().slice(0, n) : ''; }
+  function gList(x, n, len){ return Array.isArray(x) ? x.map(v => gStr(v, len || 60)).filter(Boolean).slice(0, n) : (typeof x === 'string' && x ? [gStr(x, len || 60)] : []); }
+  function groqClean(o, model){
+    let from = gNum(o.aging_from_years, 0, 60), peak = gNum(o.aging_peak_years, 0, 80), to = gNum(o.aging_until_years, 0, 100);
+    if(from != null && peak != null && peak < from) peak = from;
+    if(peak != null && to != null && to < peak) to = peak;
+    let tmin = gNum(o.serving_temp_min, 3, 22), tmax = gNum(o.serving_temp_max, 3, 22);
+    if(tmin != null && tmax != null && tmax < tmin){ const x = tmin; tmin = tmax; tmax = x; }
+    let price = gNum(o.estimated_price_eur, 0.5, 1e6), low = gNum(o.price_low_eur, 0.5, 1e6), high = gNum(o.price_high_eur, 0.5, 1e6);
+    if(price != null){ if(low == null || low > price) low = price * 0.85; if(high == null || high < price) high = price * 1.15; }
+    return {model:model, at:Date.now(), price:price, low:low, high:high, trend:gNum(o.annual_trend_pct, -50, 100), market:gStr(o.market_reference, 200),
+      appellation:gStr(o.appellation, 80), region:gStr(o.region, 80), country:gStr(o.country, 60), domain:gStr(o.domain, 100), color:gStr(o.color, 30),
+      grapes:gList(o.grapes, 6, 40), aromas:gList(o.aromas, 8, 40), notes:gStr(o.tasting_notes, 600), rarity:gStr(o.rarity, 40), comment:gStr(o.price_comment, 300),
+      meats:gList(o.food_meats, 5, 50), cheeses:gList(o.food_cheeses, 5, 50), dishes:gList(o.food_dishes, 5, 60),
+      decant:gNum(o.decant_minutes, 0, 360), conf:gStr(o.confidence, 12).toLowerCase(), from:from, peak:peak, to:to, tmin:tmin, tmax:tmax};
+  }
+  async function groqAnalyze(b, info){
+    const known = info ? [info.name, info.domain, info.appellation, info.region, info.country, (info.grapes || []).join(', '), info.description].filter(Boolean).join(' | ').slice(0, 600) : '';
+    const msgs = [
+      {role:'system', content:'Tu es un sommelier expert et un courtier en vins. Réponds uniquement par un objet JSON valide, en français. N\'invente rien : si tu ne connais pas la bouteille, mets null ou "" et confidence "faible". Les prix sont en euros TTC pour une bouteille de 75 cl, estimés d\'après le marché secondaire européen (ordre de grandeur de type Vivino / Wine-Searcher, sans prétendre consulter ces sites en direct).'},
+      {role:'user', content:'Année actuelle : ' + YEAR + '.\nBouteille : ' + b.name + '\nMillésime : ' + (b.vintage || 'inconnu') + '\nPrix payé/saisi : ' + (b.price > 0 ? b.price + ' €' : 'inconnu') +
+        (b.barcode ? '\nCode-barres : ' + b.barcode : '') + (known ? '\nInfos trouvées dans les bases ouvertes : ' + known : '') +
+        '\n\nRenvoie exactement ces clés : {"estimated_price_eur": nombre, "price_low_eur": nombre, "price_high_eur": nombre, "annual_trend_pct": nombre (évolution moyenne annuelle de la cote), "market_reference": "ordre de grandeur de la cote moyenne sur le marché", "price_comment": "raisons (millésime, âge, rareté)", "rarity": "courant|recherché|rare|très rare", "color": "rouge|blanc|rosé|champagne|autre", "domain": "", "appellation": "", "region": "", "country": "", "grapes": [], "aromas": ["arômes dominants"], "tasting_notes": "2-3 phrases", "food_meats": [], "food_cheeses": [], "food_dishes": [], "serving_temp_min": nombre, "serving_temp_max": nombre, "decant_minutes": nombre (0 si inutile), "aging_from_years": nombre d\'années après le millésime où il devient prêt, "aging_peak_years": nombre, "aging_until_years": nombre, "confidence": "haute|moyenne|faible"}'}
+    ];
+    const r = await groqJSON(msgs, 1100), g = groqClean(r.obj, r.model);
+    if(g.price == null && !g.notes && g.tmin == null) throw new Error('réponse vide');
+    return g;
+  }
+  function mergeGroqIntoInfo(info, g){
+    const m = Object.assign({sources:[]}, info || {});
+    if(!m.name) m.name = g.domain || '';
+    ['domain','appellation','region','country'].forEach(k => { if(!m[k] && g[k]) m[k] = g[k]; });
+    if(!(m.grapes && m.grapes.length)) m.grapes = g.grapes;
+    if(!m.description) m.description = g.notes;
+    if(!m.type && g.color) m.type = g.color;
+    m.sources = (m.sources || []).concat([{label:'IA Groq (synthèse)', url:''}]);
+    return m;
+  }
+
+  /* ================================================================== */
+  /* Fiche produit, analyse IA, recherche dans le formulaire              */
+  /* ================================================================== */
+  function row(k, v){ return v ? '<div class="flex gap-3 py-1.5 border-b border-line/60 text-[15px]"><div class="w-[38%] shrink-0 text-zinc-400">' + k + '</div><div class="flex-1 break-words">' + esc(v) + '</div></div>' : ''; }
+  const BASIS = {'IA':'l’analyse IA', 'appellation':'l’appellation', 'type':'le type de vin (peu précis)', 'champagne millésimé':'le champagne millésimé'};
+  function infoHTML(info, b){
+    const real = b && b.id !== '_', bb = b || {id:'_', name:(info && info.name) || '', vintage:null, price:0, qty:0};
+    const p = real ? wineProfile(bb) : wineProfile(bb, info);
+    const img = (info && info.image) || (b && b.photo) || '', name = (info && info.name) || bb.name;
+    const st = real ? drinkStatus(bb) : null;
+    const head = '<div class="flex gap-3.5">' +
+      (img ? '<img src="' + esc(img) + '" alt="Étiquette" referrerpolicy="no-referrer" class="w-28 h-40 object-contain rounded-xl bg-black/40 border border-line shrink-0">' : '') +
+      '<div class="min-w-0"><div class="text-lg font-bold leading-tight break-words">' + esc(name) + '</div>' +
+      (info && info.domain && info.domain !== name ? '<div class="text-sm text-zinc-400 mt-0.5">' + esc(info.domain) + '</div>' : '') +
+      (st ? '<div class="mt-2"><span class="inline-block px-2.5 py-0.5 rounded-full border text-xs font-bold ' + STATUS[st.key].cls + '">' + STATUS[st.key].label + '</span> <span class="text-xs text-zinc-500">' + esc(st.sub) + '</span></div>' : '') +
+      '</div></div>';
+    const grapes = info && info.grapes && info.grapes.length ? info.grapes : p.grapesTypical, typical = !(info && info.grapes && info.grapes.length) && p.grapesTypical.length;
+    const garde = bb.vintage ? 'Dès ' + (bb.vintage + p.from) + ' · apogée jusqu’en ' + (bb.vintage + p.peak) + ' · limite vers ' + (bb.vintage + p.to)
+      : 'Dès ' + p.from + ' an(s) · apogée ' + p.peak + ' ans · limite ' + p.to + ' ans après le millésime';
+    const rows = row('Domaine', info && info.domain) + row('Appellation', (info && info.appellation) || p.appel) + row('Région', (info && info.region) || p.region) +
+      row('Pays', (info && info.country) || p.country) + row('Cépages', grapes.join(', ') + (typical ? ' (typiques)' : '')) + row('Type', (info && info.type) || p.typeLabel) +
+      row('Alcool', info && info.alcohol != null ? info.alcohol + ' % vol.' : '') + row('Contenance', info && info.quantity) +
+      row('Potentiel de garde', garde) + row('Servir à', p.tmin + ' – ' + p.tmax + ' °C') + row('Labels', info && info.labels ? info.labels.join(', ') : '');
+    let chart = '';
+    if(real){
+      const v = valuation(bb);
+      chart = v.na ? '<p class="text-xs text-zinc-500 mt-3">Renseignez le millésime et le prix pour estimer la valeur.</p>'
+        : '<div class="mt-3 rounded-2xl border border-line bg-surface2/60 p-3"><div class="text-xs uppercase tracking-wide text-zinc-400 mb-1">Évolution estimée de la valeur</div>' +
+          '<div class="flex items-center gap-3">' + sparkSVG(bb) + '<div class="text-sm">Valeur ' + (v.src === 'IA' ? '(cote IA)' : 'estimée') + ' <b>' + eur.format(v.unit) + '</b> <span class="font-bold ' + (v.pct >= 0 ? 'text-emerald-400' : 'text-red-400') + '">' +
+          (v.pct >= 0 ? '▲ ' : '▼ ') + fmtPct(v.pct) + '</span><div class="text-xs text-zinc-500">prix saisi : ' + eur.format(bb.price) + '</div></div></div></div>';
+    }
+    const desc = info && info.description ? '<p class="text-sm text-zinc-300 mt-3 leading-snug">' + esc(String(info.description).slice(0, 320)) + (info.description.length > 320 ? '…' : '') + '</p>' : '';
+    const src = info && info.sources && info.sources.length ? '<p class="text-xs text-zinc-500 mt-3">Sources : ' + info.sources.map(s => s.url ? '<a class="underline" target="_blank" rel="noopener" href="' + esc(s.url) + '">' + esc(s.label) + '</a>' : esc(s.label)).join(', ') + '.</p>' : '';
+    return head + '<div class="mt-3">' + rows + '</div>' + desc + chart + src +
+      '<p class="text-xs text-zinc-500 mt-2">Garde, température et valeur sont des estimations indicatives d’après ' + (BASIS[p.basis] || 'le type de vin') + ' ; les autres champs viennent des bases publiques (parfois incomplètes).</p>';
+  }
+  function noInfoHTML(){ return '<p class="text-[15px] text-zinc-300">Aucune information trouvée dans les bases ouvertes (produit absent ou réseau indisponible). Saisissez le nom à la main ou utilisez l’IA.</p>'; }
+
+  function chips(list){ return list.map(x => '<span class="inline-block px-2.5 py-1 mr-1 mb-1 rounded-full bg-surface2 border border-line text-xs">' + esc(x) + '</span>').join(''); }
+  function groqHTML(b, g){
+    const sec = (k, v) => v ? '<div class="mt-3 text-sm leading-snug"><b>' + k + '</b><br>' + v + '</div>' : '';
+    const price = g.price != null
+      ? '<div class="mt-2 text-sm">Cote estimée <b class="text-white text-xl">' + eur.format(g.price) + '</b>' +
+        (b.price > 0 ? ' <span class="font-bold ' + (g.price >= b.price ? 'text-emerald-400' : 'text-red-400') + '">' + (g.price >= b.price ? '▲ ' : '▼ ') + fmtPct((g.price / b.price - 1) * 100) + '</span>' : '') +
+        '<div class="text-xs text-zinc-400">Fourchette ' + eur.format(g.low) + ' – ' + eur.format(g.high) + ' par bouteille' + (g.rarity ? ' · rareté : ' + esc(g.rarity) : '') +
+        (g.trend != null ? ' · tendance ' + fmtPct(g.trend).replace(' %', ' %/an') : '') + '</div>' +
+        (g.market ? '<div class="text-xs text-zinc-400 mt-0.5">' + esc(g.market) + '</div>' : '') + '</div>'
+      : '<p class="text-sm text-zinc-400 mt-2">Prix non estimable pour cette bouteille.</p>';
+    const garde = g.to != null ? (b.vintage ? 'Prêt dès ' + (b.vintage + (g.from || 0)) + ' · apogée jusqu’en ' + (b.vintage + (g.peak != null ? g.peak : g.to)) + ' · limite vers ' + (b.vintage + g.to) : 'Limite de garde : ' + g.to + ' ans') : '';
+    const pair = (g.meats.length ? '<b>Viandes</b> : ' + esc(g.meats.join(', ')) + '<br>' : '') + (g.cheeses.length ? '<b>Fromages</b> : ' + esc(g.cheeses.join(', ')) + '<br>' : '') + (g.dishes.length ? '<b>Plats</b> : ' + esc(g.dishes.join(', ')) : '');
+    return '<div class="rounded-2xl border border-wine/50 bg-wine/10 p-3.5"><div class="font-bold text-[15px]">✨ Analyse complète &amp; Cote IA</div>' + price +
+      sec('Arômes dominants', g.aromas.length ? chips(g.aromas) : '') + sec('Notes de dégustation', esc(g.notes)) +
+      sec('Service', (g.tmin != null ? 'Servir à ' + g.tmin + ' – ' + (g.tmax != null ? g.tmax : g.tmin) + ' °C' : '') + (g.decant != null ? '<br>' + (g.decant > 0 ? 'Carafage recommandé : ' + Math.round(g.decant) + ' min' : 'Pas de carafage nécessaire') : '')) +
+      sec('Accords mets-vins', pair) + sec('Potentiel de vieillissement', esc(garde)) + sec('Pourquoi cette cote', esc(g.comment)) +
+      '<p class="text-[11px] text-zinc-500 mt-3">Généré par Groq (' + esc(g.model) + ')' + (g.conf ? ' · fiabilité ' + esc(g.conf) : '') + '. Estimation de l’IA, pas une consultation en direct de Vivino ou Wine-Searcher ; peut comporter des erreurs.</p></div>';
+  }
+  function localHTML(b){
+    const l = aiLocal(b, metaOf(b.id).info || null), p = wineProfile(b);
+    return '<div class="rounded-2xl border border-line bg-surface2/60 p-3.5"><div class="font-bold text-[15px]">Estimation locale</div>' +
+      (l.price != null ? '<div class="mt-1 text-sm">Cote estimée <b class="text-white text-lg">' + eur.format(l.price) + '</b> <span class="text-xs text-zinc-400">(' + eur.format(l.low) + ' – ' + eur.format(l.high) + ', rareté : ' + l.rarity + ')</span></div>' : '<p class="text-sm text-zinc-400 mt-1">Renseignez le prix pour estimer la valeur.</p>') +
+      '<div class="text-sm mt-2">Servir à ' + p.tmin + ' – ' + p.tmax + ' °C. Touchez « Analyse complète & Cote IA » pour l’analyse détaillée.</div></div>';
+  }
+  function shownAI(b){ const g = metaOf(b.id).groq; return g ? groqHTML(b, g) : localHTML(b); }
+
+  let infoBottle = null, aiTok = 0;
+  function openInfo(b, ask){
+    infoBottle = b; $('infoTitle').textContent = b.name; $('aiBtn').disabled = false;
+    const mt = metaOf(b.id);
+    $('infoBody').innerHTML = infoHTML(mt.info || null, b); $('aiBox').innerHTML = shownAI(b);
+    openOverlay('infoOverlay', () => { aiTok++; });
+    if(ask) askAI(); else if(!mt.info) loadInfo(false);
+  }
+  async function loadInfo(){
+    const b = infoBottle; if(!b) return;
+    const tok = ++aiTok, body = $('infoBody'), btn = $('infoRefresh');
+    btn.disabled = true; body.innerHTML = spinnerHTML('Recherche croisée des informations…');
+    const guard = setTimeout(() => { if(tok === aiTok && body.querySelector('.spinner')) body.innerHTML = infoHTML(metaOf(b.id).info || null, b); }, 15000);
+    let info = null;
+    try{ infoCache.delete((b.barcode || '') + '|' + norm(b.name)); info = await lookupSafe(b.barcode, b.name); }
+    catch(e){ info = null; }
+    finally{
+      clearTimeout(guard); btn.disabled = false;
+      if(tok === aiTok && $('infoOverlay').classList.contains('open')){
+        if(info){ setMeta(b.id, info); render(); }
+        body.innerHTML = infoHTML(info || metaOf(b.id).info || null, b) + (info ? '' : '<p class="text-xs text-amber-400 mt-3">Aucune base n’a répondu : estimations d’après le nom.</p>');
+      }
+    }
+  }
+  async function askAI(){
+    const b = infoBottle; if(!b) return;
+    const tok = ++aiTok, box = $('aiBox'), btn = $('aiBtn');
+    btn.disabled = true; box.innerHTML = spinnerHTML('Bases publiques puis analyse par l’IA Groq…');
+    const guard = setTimeout(() => { if(tok === aiTok){ btn.disabled = false; if(box.querySelector('.spinner')) box.innerHTML = shownAI(b); } }, 32000);
+    let info = metaOf(b.id).info || null, g = null, gErr = '';
+    try{
+      const got = await lookupSafe(b.barcode, b.name);
+      if(got) info = got;
+      try{ g = await groqAnalyze(b, info); }catch(e){ gErr = errText(e); }
+      if(g){ setMeta(b.id, mergeGroqIntoInfo(info, g)); setGroq(b.id, g); }
+      else if(got) setMeta(b.id, got);
+      render();
+      if(tok === aiTok && $('infoOverlay').classList.contains('open')){
+        $('infoBody').innerHTML = infoHTML(metaOf(b.id).info || null, b);
+        box.innerHTML = shownAI(b) + (g ? '' : '<p class="text-xs text-amber-400 mt-2">L’IA Groq n’a pas répondu' + (gErr ? ' (' + esc(gErr.slice(0, 60)) + ')' : '') + ' : estimation locale affichée.</p>');
+      }
+    }catch(e){
+      if(tok === aiTok) box.innerHTML = shownAI(b);
+    }finally{
+      clearTimeout(guard);
+      if(tok === aiTok){ btn.disabled = false; if(box.querySelector('.spinner')) box.innerHTML = shownAI(b); }
+    }
+  }
+  $('aiBtn').addEventListener('click', askAI);
+  $('infoRefresh').addEventListener('click', loadInfo);
+  $('infoClose').addEventListener('click', () => closeOverlay('infoOverlay'));
+  $('infoOverlay').addEventListener('click', e => { if(e.target === $('infoOverlay')) closeOverlay('infoOverlay'); });
+
+  /* ---- Dans le formulaire ---- */
+  let lastGroq = null;
+  function formBottle(info){
+    return {id:'_', name:$('fName').value.trim() || (info && info.name) || '', vintage:parseInt($('fVintage').value, 10) || null,
+      price:parseFloat(String($('fPrice').value).replace(',', '.')) || 0, qty:1, barcode:$('fCode').value.replace(/\s+/g, ''), created_at:new Date().toISOString()};
+  }
+  function formPanel(){
+    const fb = formBottle(lastInfo);
+    return (lastInfo ? infoHTML(lastInfo, fb) : '') + (lastGroq ? '<div class="mt-3">' + groqHTML(fb, lastGroq) + '</div>' : '');
+  }
+  async function runLookup(code, apply){
+    const tok = ++lookupTok, body = $('prodBody');
+    $('prodBox').hidden = false; $('applyInfo').hidden = true; lastInfo = null; lastGroq = null;
+    body.innerHTML = spinnerHTML('Open Wine/Food Facts, Wikidata, Wikipédia…');
+    const live = () => tok === lookupTok && $('sheetOverlay').classList.contains('open');
+    const guard = setTimeout(() => { if(live() && body.querySelector('.spinner')){ body.innerHTML = lastInfo ? formPanel() : noInfoHTML(); } }, 32000);
+    try{
+      const info = await lookupSafe(code, $('fName').value.trim());
+      if(!live()) return;
+      if(info){ lastInfo = info; body.innerHTML = infoHTML(info, formBottle(info)) + spinnerHTML('L’IA Groq complète les informations…'); }
+      const fb = formBottle(info);
+      if(fb.name){
+        try{ lastGroq = await groqAnalyze(fb, info); lastInfo = mergeGroqIntoInfo(info, lastGroq); }catch(e){ lastGroq = null; }
+      }
+      if(!live()) return;
+      if(!lastInfo && !lastGroq){ body.innerHTML = noInfoHTML(); return; }
+      body.innerHTML = formPanel(); $('applyInfo').hidden = false;
+      if(apply && lastInfo) await applyInfo(lastInfo, false);
+    }catch(e){
+      if(live()) body.innerHTML = lastInfo ? formPanel() : noInfoHTML();
+    }finally{ clearTimeout(guard); }
+  }
+  async function applyInfo(info, force){
+    const tok = lookupTok;
+    if(force || !$('fName').value.trim()) $('fName').value = info.name;
+    if(force || !$('fVintage').value.trim()){ const m = String(info.name).match(/\b(19[5-9]\d|20[0-3]\d)\b/); if(m) $('fVintage').value = m[1]; }
+    if(info.image && (force || !currentPhoto)){
+      let d = await remoteImage(info.image);
+      if(tok !== lookupTok || !$('sheetOverlay').classList.contains('open')) return;
+      if(!d && /^https:/.test(info.image)) d = info.image;
+      if(d){ currentPhoto = d; showPhotoPreview(); }
+    }
+    if(lastInfo) $('prodBody').innerHTML = formPanel();
+  }
+  $('applyInfo').addEventListener('click', () => { if(lastInfo) applyInfo(lastInfo, true); });
+  $('lookupBtn').addEventListener('click', () => {
+    const code = $('fCode').value.replace(/\s+/g, '');
+    if(code.length < 6 && !$('fName').value.trim()){ $('formErr').textContent = 'Saisissez ou scannez un code-barres, ou indiquez un nom de vin.'; return; }
+    $('formErr').textContent = ''; runLookup(code.length >= 6 ? code : '', false);
+  });
+  $('fCode').addEventListener('change', () => {
+    const code = $('fCode').value.replace(/\s+/g, '');
+    if(code.length >= 8 && !editingId && !findByCode(code, null)) runLookup(code, true);
+  });
+
+  /* ================================================================== */
+  /* Sommelier IA : que boire ce soir avec ma cave ?                      */
+  /* ================================================================== */
+  function mealScore(meal, b){
+    const m = norm(meal), p = wineProfile(b), st = drinkStatus(b).key; let s = 0;
+    const want = [];
+    if(/poisson|fruits? de mer|huitre|sushi|saumon|crevette|homard|moule|coquille|volaille|poulet|salade|asperge/.test(m)) want.push('B', 'E');
+    if(/fromage|raclette|fondue|tartiflette/.test(m)) want.push('B', 'R');
+    if(/boeuf|entrecote|steak|gigot|agneau|gibier|canard|magret|viande|barbecue|bbq|cote|porc|veau|cassoulet|pizza|pate|lasagne|tomate|bourguignon/.test(m)) want.push('R');
+    if(/dessert|foie gras|chocolat|tarte|gateau/.test(m)) want.push('L', 'E');
+    if(/aperitif|apero|brunch|entree/.test(m)) want.push('E', 'B', 'P');
+    if(/barbecue|grill|salade|asiat|thai|curry|pique/.test(m)) want.push('P');
+    if(want.indexOf(p.type) >= 0) s += 5 - want.indexOf(p.type) * 0.5;
+    s += st === 'decline' ? 3 : st === 'drink' ? 2 : -3;
+    return s;
+  }
+  function sommCards(picks, advice, tag){
+    return picks.map((x, i) => {
+      const b = x.b;
+      return '<div class="rounded-2xl border ' + (i === 0 ? 'border-wine bg-wine/10' : 'border-line bg-surface2/60') + ' p-3.5 mb-2.5">' +
+        '<div class="text-xs uppercase tracking-wide text-zinc-400">' + (i === 0 ? 'Mon choix' : 'Alternative') + '</div>' +
+        '<div class="font-bold text-lg leading-tight break-words">' + esc(b.name) + '</div>' +
+        '<div class="text-sm text-zinc-400">' + (b.vintage || 'Sans millésime') + ' · étage ' + b.floor + ' · ' + b.qty + ' bouteille(s)</div>' +
+        (x.reason ? '<div class="text-sm mt-1.5 leading-snug">' + esc(x.reason) + '</div>' : '') +
+        (x.service ? '<div class="text-xs text-zinc-400 mt-1">' + esc(x.service) + '</div>' : '') + '</div>';
+    }).join('') + (advice ? '<p class="text-sm text-zinc-300 leading-snug">' + esc(advice) + '</p>' : '') + (tag ? '<p class="text-[11px] text-zinc-500 mt-2">' + esc(tag) + '</p>' : '');
+  }
+  let sommTok = 0;
+  async function askSomm(){
+    const meal = $('sommInput').value.trim(), body = $('sommBody');
+    if(!meal){ toast('Indiquez ce que vous mangez ce soir.'); return; }
+    const stock = items.filter(b => b.qty > 0);
+    if(!stock.length){ body.innerHTML = '<p class="text-zinc-400 text-sm">Votre cave est vide : ajoutez d’abord des bouteilles.</p>'; return; }
+    const tok = ++sommTok, btn = $('sommGo'); btn.disabled = true;
+    body.innerHTML = spinnerHTML('Le sommelier consulte votre cave…');
+    const guard = setTimeout(() => { if(tok === sommTok){ btn.disabled = false; if(body.querySelector('.spinner')) body.innerHTML = ''; } }, 20000);
+    const local = () => stock.map(b => ({b:b, s:mealScore(meal, b)})).sort((a, b) => b.s - a.s).slice(0, 3).map(x => ({b:x.b, reason:'Accord probable avec « ' + meal + ' » (' + wineProfile(x.b).typeLabel.toLowerCase() + ', ' + STATUS[drinkStatus(x.b).key].label.toLowerCase() + ').', service:'Servir à ' + wineProfile(x.b).tmin + ' – ' + wineProfile(x.b).tmax + ' °C'}));
+    try{
+      const list = stock.slice(0, 80);
+      const cave = list.map((b, i) => ({n:i + 1, nom:b.name, millesime:b.vintage || null, couleur:COLORS[['L','F'].indexOf(wineProfile(b).type) >= 0 ? 'O' : wineProfile(b).type], statut:STATUS[drinkStatus(b).key].label, quantite:b.qty}));
+      const msgs = [
+        {role:'system', content:'Tu es un sommelier. Choisis UNIQUEMENT parmi les bouteilles de la liste fournie (par leur numéro n). Réponds en JSON français : {"choix":[{"n":numéro,"raison":"accord expliqué en 1-2 phrases","service":"température et carafage"}],"conseil":"une phrase"}. Maximum 3 choix, le meilleur d\'abord. Privilégie les bouteilles « En déclin » ou « À boire » ; évite « À garder » sauf accord parfait.'},
+        {role:'user', content:'Repas de ce soir : ' + meal + '\nMa cave : ' + JSON.stringify(cave)}
+      ];
+      let picks = [], advice = '', tag = '';
+      try{
+        const r = await groqJSON(msgs, 700), o = r.obj;
+        (Array.isArray(o.choix) ? o.choix : []).forEach(c => {
+          const idx = parseInt(c && c.n, 10) - 1;
+          if(idx >= 0 && idx < list.length && !picks.some(p => p.b === list[idx])) picks.push({b:list[idx], reason:gStr(c.raison, 300), service:gStr(c.service, 160)});
+        });
+        advice = gStr(o.conseil, 300); tag = 'Sélection de l’IA Groq (' + r.model + ') parmi les bouteilles de votre cave.';
+      }catch(e){ picks = []; }
+      if(!picks.length){ picks = local(); tag = 'L’IA n’a pas répondu : sélection par règles d’accords classiques.'; }
+      if(tok === sommTok) body.innerHTML = sommCards(picks.slice(0, 3), advice, tag);
+    }catch(e){
+      if(tok === sommTok) body.innerHTML = sommCards(local(), '', 'Sélection par règles d’accords classiques.');
+    }finally{ clearTimeout(guard); if(tok === sommTok) btn.disabled = false; }
+  }
+  $('sommBtn').addEventListener('click', () => { $('sommBody').innerHTML = ''; $('sommGo').disabled = false; openOverlay('sommOverlay', () => { sommTok++; }); });
+  $('sommGo').addEventListener('click', askSomm);
+  $('sommClose').addEventListener('click', () => closeOverlay('sommOverlay'));
+  $('sommOverlay').addEventListener('click', e => { if(e.target === $('sommOverlay')) closeOverlay('sommOverlay'); });
+  $('sommChips').addEventListener('click', e => { const c = e.target.closest('.chip'); if(c){ $('sommInput').value = c.getAttribute('data-meal'); } });
+
+  /* ================================================================== */
+  /* Statistiques                                                         */
+  /* ================================================================== */
+  const COLOR_HEX = {R:'#9b1b30', B:'#e4c75a', P:'#f08fa0', E:'#7dd3fc', O:'#a1a1aa'};
+  function bars(rows, total, fmt){
+    return rows.map(r => {
+      const pct = total > 0 ? r.v / total * 100 : 0;
+      return '<div class="mb-3"><div class="flex justify-between text-sm"><span>' + esc(r.label) + '</span><span class="text-zinc-400 tabular-nums">' + fmt(r) + ' · ' + pct.toFixed(0) + ' %</span></div>' +
+        '<div class="bar mt-1"><i style="width:' + Math.max(pct, r.v > 0 ? 2 : 0).toFixed(1) + '%;background:' + r.color + '"></i></div></div>';
+    }).join('');
+  }
+  function openStats(){
+    let bottles = 0, base = 0, est = 0;
+    const byC = {R:{n:0, val:0}, B:{n:0, val:0}, P:{n:0, val:0}, E:{n:0, val:0}, O:{n:0, val:0}};
+    const byS = {drink:0, keep:0, decline:0};
+    items.forEach(b => {
+      const t = wineProfile(b).type, k = (t === 'L' || t === 'F') ? 'O' : t, u = valuation(b).unit * b.qty;
+      bottles += b.qty; base += b.qty * b.price; est += u; byC[k].n += b.qty; byC[k].val += u; byS[drinkStatus(b).key] += b.qty;
+    });
+    const pct = base > 0 ? (est / base - 1) * 100 : 0;
+    const crow = Object.keys(byC).map(k => ({label:COLORS[k], v:byC[k].n, val:byC[k].val, color:COLOR_HEX[k]}));
+    const srow = [{label:'À boire', v:byS.drink, color:'#34d399'}, {label:'À garder', v:byS.keep, color:'#38bdf8'}, {label:'En déclin', v:byS.decline, color:'#fb923c'}];
+    $('statsBody').innerHTML = !items.length ? '<p class="text-zinc-400">Votre cave est vide.</p>' :
+      '<div class="grid grid-cols-2 gap-3"><div class="rounded-2xl bg-surface2 border border-line p-3"><div class="text-xs uppercase text-zinc-400">Bouteilles</div><div class="text-2xl font-bold">' + bottles + '</div></div>' +
+      '<div class="rounded-2xl bg-surface2 border border-line p-3"><div class="text-xs uppercase text-zinc-400">Références</div><div class="text-2xl font-bold">' + items.length + '</div></div>' +
+      '<div class="rounded-2xl bg-surface2 border border-line p-3"><div class="text-xs uppercase text-zinc-400">Prix d’achat</div><div class="text-xl font-bold">' + eur.format(base) + '</div></div>' +
+      '<div class="rounded-2xl bg-surface2 border border-line p-3"><div class="text-xs uppercase text-zinc-400">Cote actuelle</div><div class="text-xl font-bold">' + eur.format(est) + '</div>' +
+      '<div class="text-sm font-bold ' + (pct >= 0 ? 'text-emerald-400' : 'text-red-400') + '">' + (pct >= 0 ? '▲ ' : '▼ ') + fmtPct(pct) + '</div></div></div>' +
+      '<h3 class="font-bold mt-5 mb-2">Répartition par couleur</h3>' + bars(crow, bottles, r => r.v + ' btl · ' + eur.format(r.val)) +
+      '<h3 class="font-bold mt-4 mb-2">Maturité</h3>' + bars(srow, bottles, r => r.v + ' btl') +
+      '<p class="text-xs text-zinc-500">Cote actuelle = cote IA quand elle a été calculée, sinon estimation par modèle d’appréciation. Indicatif.</p>';
+    openOverlay('statsOverlay');
+  }
+  $('statsBtn').addEventListener('click', openStats);
+  $('statsClose').addEventListener('click', () => closeOverlay('statsOverlay'));
+  $('statsOverlay').addEventListener('click', e => { if(e.target === $('statsOverlay')) closeOverlay('statsOverlay'); });
+
+  /* ================================================================== */
+  /* Export CSV (Excel)                                                   */
+  /* ================================================================== */
+  function csvCell(v){
+    let s = v == null ? '' : String(v);
+    if(/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+  function num(n){ return String(Math.round(n * 100) / 100).replace('.', ','); }
+  function exportCSV(){
+    if(!items.length){ toast('Rien à exporter : la cave est vide.'); return; }
+    const head = ['Nom','Millésime','Prix d’achat (€)','Quantité','Étage','Code-barres','Couleur','Cote unitaire (€)','Cote totale (€)','Maturité','Ajouté le'];
+    const rows = items.slice().sort(sorter()).map(b => {
+      const v = valuation(b), t = wineProfile(b).type;
+      return [b.name, b.vintage || '', num(b.price), b.qty, b.floor, b.barcode, (TYPE_DEF[t] || {}).label || '', num(v.unit), num(v.unit * b.qty), STATUS[drinkStatus(b).key].label, String(b.created_at).slice(0, 10)];
+    });
+    const csv = '﻿' + [head].concat(rows).map(r => r.map(csvCell).join(';')).join('\r\n');
+    const name = 'ma-cave-' + new Date().toISOString().slice(0, 10) + '.csv';
+    try{
+      const blob = new Blob([csv], {type:'text/csv;charset=utf-8'});
+      const file = (typeof File === 'function') ? new File([blob], name, {type:'text/csv'}) : null;
+      if(/iPhone|iPad|Android/i.test(navigator.userAgent) && file && navigator.canShare && navigator.canShare({files:[file]})){
+        navigator.share({files:[file], title:'Ma cave à vin'}).catch(() => {});
+      } else {
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+        document.body.appendChild(a); a.click();
+        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+      }
+      toast('Export CSV prêt : ' + items.length + ' référence(s).');
+    }catch(e){ toast('Export impossible sur cet appareil.'); }
+  }
+  $('csvBtn').addEventListener('click', exportCSV);
+
+  /* ================================================================== */
+  /* Scanner haute précision : BarcodeDetector natif + ZXing, torche, zoom */
+  /* ================================================================== */
+  const scan = {stream:null, track:null, caps:{}, timer:null, mode:'main', open:false, torch:false, zoom:1, hw:false, tick:0, last:'', hits:{}, since:0, busy:false, zx:null, zxLoading:false, det:null};
+  const sc = document.createElement('canvas'), scx = sc.getContext('2d', {willReadFrequently:true});
+
+  function validEAN(d){
+    if(!/^\d+$/.test(d) || [8, 12, 13].indexOf(d.length) < 0) return false;
+    let s = 0; const n = d.length;
+    for(let i = 0; i < n - 1; i++){ const v = d.charCodeAt(n - 2 - i) - 48; s += v * (i % 2 === 0 ? 3 : 1); }
+    return (10 - s % 10) % 10 === d.charCodeAt(n - 1) - 48;
+  }
+  function parseScan(raw){
+    const s = String(raw || '').trim(); if(!s) return null;
+    let m = s.match(/\/01\/(\d{14})/) || s.match(/\(01\)\s*(\d{14})/) || s.match(/^01(\d{14})/);
+    let d = m ? m[1] : (/^\d{8,14}$/.test(s) ? s : '');
+    if(d){
+      if(d.length === 14 && d[0] === '0') d = d.slice(1);
+      if(d.length === 12) d = '0' + d;
+      return {value:d, ean:validEAN(d)};
+    }
+    return {value:s.slice(0, 64), ean:false};
+  }
+  function loadZX(){
+    if(window.ZXing || scan.zxLoading) return; scan.zxLoading = true;
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
+    s.onerror = () => { scan.zxLoading = false; };
+    document.head.appendChild(s);
+  }
+  function zxDecode(canvas){
+    const Z = window.ZXing; if(!Z) return null;
+    try{
+      if(!scan.zx){
+        const h = new Map();
+        h.set(Z.DecodeHintType.TRY_HARDER, true);
+        h.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E, Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.ITF, Z.BarcodeFormat.QR_CODE, Z.BarcodeFormat.DATA_MATRIX]);
+        scan.zx = new Z.MultiFormatReader(); scan.zx.setHints(h);
+      }
+      const bmp = new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(canvas)));
+      return scan.zx.decode(bmp).getText();
+    }catch(e){ return null; }
+  }
+  async function nativeDecode(source){
+    if(!('BarcodeDetector' in window)) return null;
+    try{
+      if(!scan.det){
+        let f = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'qr_code', 'data_matrix'];
+        try{ const sup = await BarcodeDetector.getSupportedFormats(); f = f.filter(x => sup.indexOf(x) >= 0); }catch(e){}
+        scan.det = new BarcodeDetector({formats:f});
+      }
+      const r = await scan.det.detect(source);
+      return r && r[0] ? r[0].rawValue : null;
+    }catch(e){ return null; }
+  }
+  async function decodeCanvas(c){
+    let raw = await nativeDecode(c);
+    if(!raw) raw = zxDecode(c);
+    return raw;
+  }
+
+  async function getCameraStream(){
+    const tries = [
+      {video:{facingMode:{ideal:'environment'}, width:{ideal:1920}, height:{ideal:1080}, frameRate:{ideal:30}}, audio:false},
+      {video:{facingMode:'environment'}, audio:false},
+      {video:true, audio:false}
+    ];
+    let err = null;
+    for(const c of tries){ try{ return await navigator.mediaDevices.getUserMedia(c); }catch(e){ err = e; if(e && e.name === 'NotAllowedError') break; } }
+    throw err || new Error('Caméra indisponible');
+  }
+  async function tuneTrack(){
+    const t = scan.track; scan.caps = {};
+    try{ scan.caps = t.getCapabilities ? t.getCapabilities() : {}; }catch(e){}
+    const adv = {}, c = scan.caps;
+    if(c.focusMode && c.focusMode.indexOf('continuous') >= 0) adv.focusMode = 'continuous';
+    if(c.exposureMode && c.exposureMode.indexOf('continuous') >= 0) adv.exposureMode = 'continuous';
+    if(c.whiteBalanceMode && c.whiteBalanceMode.indexOf('continuous') >= 0) adv.whiteBalanceMode = 'continuous';
+    if(Object.keys(adv).length){ try{ await t.applyConstraints({advanced:[adv]}); }catch(e){} }
+    scan.hw = !!c.zoom;
+    const z = $('zoomRange');
+    if(scan.hw){ z.min = c.zoom.min || 1; z.max = Math.min(c.zoom.max || 4, 8); z.step = c.zoom.step || 0.1; }
+    else { z.min = 1; z.max = 4; z.step = 0.1; }
+    z.value = scan.zoom = 1; $('scanVideo').style.transform = '';
+    const tb = $('torchBtn'); tb.disabled = !c.torch; tb.style.opacity = c.torch ? '1' : '.45';
+    tb.textContent = c.torch ? '🔦 Torche' : '🔦 Torche indisponible'; scan.torch = false;
+    $('scanRes').textContent = (scan.stream && $('scanVideo').videoWidth ? $('scanVideo').videoWidth + '×' + $('scanVideo').videoHeight : '') + (scan.hw ? ' · zoom optique' : ' · zoom numérique');
+  }
+  function setZoom(v){
+    scan.zoom = v;
+    if(scan.hw && scan.track){ try{ scan.track.applyConstraints({advanced:[{zoom:v}]}); }catch(e){} }
+    else $('scanVideo').style.transform = 'scale(' + v + ')';
+  }
+  $('zoomRange').addEventListener('input', e => { setZoom(parseFloat(e.target.value)); $('zoomRange').dataset.manual = '1'; });
+  $('torchBtn').addEventListener('click', async () => {
+    if(!scan.track || !scan.caps.torch) return;
+    try{ await scan.track.applyConstraints({advanced:[{torch:!scan.torch}]}); scan.torch = !scan.torch; $('torchBtn').textContent = scan.torch ? '💡 Torche allumée' : '🔦 Torche'; }
+    catch(e){ toast('Torche non disponible sur cet appareil.'); }
+  });
+  function stopStream(){
+    clearTimeout(scan.timer); scan.timer = null;
+    if(scan.stream){ try{ scan.stream.getTracks().forEach(t => t.stop()); }catch(e){} }
+    scan.stream = null; scan.track = null; scan.torch = false;
+    try{ $('scanVideo').srcObject = null; }catch(e){}
+  }
+  async function startCamera(){
+    stopStream(); $('scanMsg').textContent = 'Démarrage de la caméra…';
+    try{
+      if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Caméra non supportée (HTTPS requis).');
+      const s = await withTimeout(getCameraStream(), 15000);
+      if(!scan.open){ s.getTracks().forEach(t => t.stop()); return; }
+      scan.stream = s; scan.track = s.getVideoTracks()[0];
+      const v = $('scanVideo'); v.srcObject = s;
+      try{ await v.play(); }catch(e){}
+      await tuneTrack();
+      scan.since = Date.now(); scan.hits = {}; scan.tick = 0;
+      $('scanMsg').textContent = 'Placez le code dans le cadre (petits codes : rapprochez et zoomez)';
+      if(!('BarcodeDetector' in window)) loadZX();
+      loop();
+    }catch(e){
+      $('scanMsg').textContent = /NotAllowed|Permission/i.test(errText(e)) ? 'Accès caméra refusé : autorisez-le dans les réglages, ou utilisez « Photo HD » / « Saisir ».' : 'Caméra indisponible : ' + errText(e).slice(0, 80) + '. Utilisez « Photo HD » ou « Saisir ».';
+    }
+  }
+  const ROIS = [[0.84, 0.44], [0.5, 0.3], [1, 1], [0.66, 0.5]];
+  async function loop(){
+    if(!scan.open || !scan.stream) return;
+    const v = $('scanVideo');
+    if(!scan.busy && v.videoWidth > 0 && v.readyState >= 2){
+      scan.busy = true;
+      try{
+        const [fw, fh] = ROIS[scan.tick++ % ROIS.length], dz = scan.hw ? 1 : scan.zoom;
+        const rw = v.videoWidth * fw / dz, rh = v.videoHeight * fh / dz;
+        const sx = (v.videoWidth - rw) / 2, sy = (v.videoHeight - rh) / 2, k = Math.min(2, 1400 / rw);
+        sc.width = Math.max(32, Math.round(rw * k)); sc.height = Math.max(32, Math.round(rh * k));
+        try{ scx.filter = 'grayscale(1) contrast(1.35)'; }catch(e){}
+        scx.drawImage(v, sx, sy, rw, rh, 0, 0, sc.width, sc.height);
+        const raw = await decodeCanvas(sc);
+        if(raw) acceptRaw(raw);
+        else if(!('BarcodeDetector' in window) || Date.now() - scan.since > 8000) loadZX();
+        autoZoom();
+      }catch(e){} finally { scan.busy = false; }
+    }
+    scan.timer = setTimeout(loop, 80);
+  }
+  function autoZoom(){
+    if(!scan.hw || $('zoomRange').dataset.manual) return;
+    const el = Date.now() - scan.since;
+    if(el > 3000 && Math.floor(el / 2500) !== scan.lz){
+      scan.lz = Math.floor(el / 2500);
+      const mx = Math.min(parseFloat($('zoomRange').max), 3), steps = [1, 1.5, 2, 2.5, 3].filter(x => x <= mx);
+      const z = steps[scan.lz % steps.length]; $('zoomRange').value = z; setZoom(z);
+    }
+  }
+  function acceptRaw(raw){
+    const p = parseScan(raw); if(!p) return;
+    scan.hits[p.value] = (scan.hits[p.value] || 0) + 1;
+    if(p.ean || scan.hits[p.value] >= 2) finishScan(p.value);
+  }
+  function finishScan(code){
+    if(!scan.open) return;
+    haptic(); const mode = scan.mode;
+    closeThen('scanOverlay', () => handleCode(code, mode));
+  }
+  async function decodeImageFile(file){
+    $('scanMsg').textContent = 'Analyse de la photo…';
+    try{
+      const bmp = await createImageBitmap(file), W = bmp.width, H = bmp.height;
+      const regions = [[0, 0, W, H], [W * .15, H * .25, W * .7, H * .5], [0, 0, W / 2, H / 2], [W / 2, 0, W / 2, H / 2], [0, H / 2, W / 2, H / 2], [W / 2, H / 2, W / 2, H / 2]];
+      for(const r of regions){
+        const k = Math.min(2, 2400 / r[2]);
+        sc.width = Math.max(32, Math.round(r[2] * k)); sc.height = Math.max(32, Math.round(r[3] * k));
+        try{ scx.filter = 'grayscale(1) contrast(1.3)'; }catch(e){}
+        scx.drawImage(bmp, r[0], r[1], r[2], r[3], 0, 0, sc.width, sc.height);
+        if(!window.ZXing && !('BarcodeDetector' in window)){ loadZX(); await new Promise(res => setTimeout(res, 1500)); }
+        const raw = await decodeCanvas(sc), p = raw ? parseScan(raw) : null;
+        if(p){ finishScan(p.value); return; }
+      }
+      $('scanMsg').textContent = 'Aucun code lisible sur la photo : rapprochez-vous et éclairez bien.';
+    }catch(e){ $('scanMsg').textContent = 'Photo illisible.'; }
+  }
+  $('scanPhoto').addEventListener('click', () => $('hdInput').click());
+  $('hdInput').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if(f) decodeImageFile(f); });
+  $('scanManual').addEventListener('click', () => {
+    const v = (prompt('Saisissez le code-barres :') || '').replace(/\s+/g, '');
+    if(v){ const p = parseScan(v); if(p) finishScan(p.value); }
+  });
+  $('scanClose').addEventListener('click', () => closeOverlay('scanOverlay'));
+  document.addEventListener('visibilitychange', () => {
+    if(!scan.open) return;
+    if(document.hidden) stopStream(); else startCamera();
+  });
+  function openScanner(mode){
+    scan.mode = mode || 'main'; scan.open = true; scan.lz = -1; $('zoomRange').dataset.manual = '';
+    openOverlay('scanOverlay', () => { scan.open = false; stopStream(); });
+    startCamera();
+  }
+  $('scanBtn').addEventListener('click', () => openScanner('main'));
+
+  function handleCode(code, mode){
+    if(mode === 'field'){
+      $('fCode').value = code; toast('Code lu : ' + code);
+      $('fCode').dispatchEvent(new Event('change'));
+      return;
+    }
+    const ex = findByCode(code, null);
+    if(ex){ ex.qty++; markDirty(ex.id, 'full'); render(); toast(ex.name + ' : ' + ex.qty + ' bouteille(s)'); return; }
+    openSheet(null, {barcode:code}); toast('Nouveau code : ' + code);
+    runLookup(code, true);
+  }
+
+  /* ================================================================== */
+  /* Icônes + manifeste (PWA autonome, sans fichier externe)              */
+  /* ================================================================== */
+  function iconPNG(sz){
+    const c = document.createElement('canvas'); c.width = c.height = sz; const x = c.getContext('2d');
+    x.fillStyle = '#121212'; x.fillRect(0, 0, sz, sz);
+    x.fillStyle = '#9b1b30'; const r = sz * 0.22, m = sz * 0.08, w = sz - 2 * m;
+    x.beginPath(); x.moveTo(m + r, m); x.arcTo(m + w, m, m + w, m + w, r); x.arcTo(m + w, m + w, m, m + w, r); x.arcTo(m, m + w, m, m, r); x.arcTo(m, m, m + w, m, r); x.closePath(); x.fill();
+    x.fillStyle = '#fff'; x.beginPath(); x.moveTo(sz * .34, sz * .22); x.lineTo(sz * .66, sz * .22); x.quadraticCurveTo(sz * .68, sz * .52, sz * .5, sz * .56); x.quadraticCurveTo(sz * .32, sz * .52, sz * .34, sz * .22); x.fill();
+    x.fillRect(sz * .485, sz * .55, sz * .03, sz * .2); x.fillRect(sz * .38, sz * .75, sz * .24, sz * .035);
+    return c.toDataURL('image/png');
+  }
+  function setupIconsAndManifest(){
+    try{
+      const i192 = iconPNG(192), i512 = iconPNG(512), i180 = iconPNG(180);
+      const l = document.createElement('link'); l.rel = 'apple-touch-icon'; l.href = i180; document.head.appendChild(l);
+      const f = document.createElement('link'); f.rel = 'icon'; f.type = 'image/png'; f.href = i192; document.head.appendChild(f);
+      const man = {name:'Ma Cave à Vin', short_name:'Ma Cave', description:'Gérez votre cave à vin', display:'standalone', orientation:'portrait',
+        background_color:'#121212', theme_color:'#121212', lang:'fr', start_url:location.href.split('#')[0],
+        icons:[{src:i192, sizes:'192x192', type:'image/png', purpose:'any'}, {src:i512, sizes:'512x512', type:'image/png', purpose:'any maskable'}]};
+      const m = document.createElement('link'); m.rel = 'manifest';
+      m.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(man)); document.head.appendChild(m);
+    }catch(e){}
+  }
+
+  /* ================================================================== */
+  /* Démarrage anti-blocage                                               */
+  /* ================================================================== */
+  function fallbackOffline(msg){
+    if(hasLocalData()) enterOffline(msg || 'Mode hors-ligne'); else showProblem(msg);
+  }
+  function loadSbFallback(){
+    return new Promise(res => {
+      const s = document.createElement('script');
+      s.src = 'https://unpkg.com/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js';
+      s.onload = () => res(!!window.supabase); s.onerror = () => res(false);
+      document.head.appendChild(s); setTimeout(() => res(!!window.supabase), TIMEOUT_MS);
+    });
+  }
+  async function boot(){
+    setView('loading'); $('loadMsg').textContent = 'Chargement…';
+    const watchdog = setTimeout(() => { if(view === 'loading') fallbackOffline('Le serveur ne répond pas (délai de 6 s dépassé). Vérifiez votre connexion Internet.'); }, 6500);
+    try{
+      if(!window.supabase) await loadSbFallback();
+      if(!window.supabase) throw new Error('Service indisponible (connexion Internet requise au premier lancement).');
+      if(!sb){
+        sb = window.supabase.createClient(SB_URL, SB_KEY, {auth:{persistSession:true, autoRefreshToken:true, detectSessionInUrl:false, storageKey:'maCave.auth',
+          lock:async (n, t, fn) => await fn()}});
+        sb.auth.onAuthStateChange((ev) => { setTimeout(() => { if(ev === 'SIGNED_OUT' && view === 'app' && !offline) leaveApp(false); }, 0); });
+      }
+      const r = await withTimeout(sb.auth.getSession());
+      const s = r && r.data && r.data.session;
+      if(s && s.user){ clearTimeout(watchdog); await enterApp(s.user); }
+      else if(hasLocalData() && !navigator.onLine) fallbackOffline('Mode hors-ligne');
+      else setView('auth');
+    }catch(e){ fallbackOffline(errText(e)); }
+    finally{ clearTimeout(watchdog); if(view === 'loading') fallbackOffline('Chargement interrompu.'); }
+  }
+
+  /* Service worker optionnel : si un fichier sw.js est servi à côté, il rend la page ouvrable hors-ligne */
+  try{ if('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {}); }catch(e){}
+
+  loadSort(); loadSettings(); setupIconsAndManifest(); boot();
+
+})();
+</script>
+</body>
+</html>
